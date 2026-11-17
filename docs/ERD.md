@@ -789,7 +789,7 @@ erDiagram
     arsip {
         uuid id PK
         uuid pendidik_id FK
-        uuid sekolah_id FK
+        uuid sekolah_id FK "sekolah guru sekarang; ikut diubah saat guru pindah"
         varchar kategori "sk, tunjangan, ijazah, kinerja, surat, lainnya"
         varchar jenis_dokumen
         varchar nomor

@@ -45,3 +45,23 @@ func Otomatis(tx *gorm.DB, d Data) error {
 		ArsipID: a.ID, Versi: 1, Aksi: entities.ArsipAksiMengunggah, UserID: d.Oleh, Keterangan: "otomatis dari modul " + d.SumberModul,
 	}).Error
 }
+
+// IkutPindah memindahkan arsip pendidik (beserta berkas semua versinya) ke sekolahnya
+// sekarang, supaya arsip mengikuti guru saat pindah sekolah: sekolah baru bisa membuka,
+// sekolah lama tidak lagi. Panggil di transaksi yang sama dengan perubahan sekolah_id
+// pendidik. Tidak melakukan apa-apa bila arsipnya sudah di sekolah itu.
+func IkutPindah(tx *gorm.DB, pendidikID, sekolahID uuid.UUID) error {
+	pindah := tx.Model(&entities.Arsip{}).Where("pendidik_id = ? AND sekolah_id <> ?", pendidikID, sekolahID)
+	var ids []uuid.UUID
+	if err := pindah.Session(&gorm.Session{}).Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
+		return err
+	}
+	if err := tx.Model(&entities.Dokumen{}).
+		Where("sekolah_id IS NOT NULL AND (id IN (?) OR id IN (?))",
+			tx.Model(&entities.ArsipVersi{}).Select("dokumen_id").Where("arsip_id IN ?", ids),
+			tx.Model(&entities.ArsipVersi{}).Select("lampiran_dokumen_id").Where("arsip_id IN ? AND lampiran_dokumen_id IS NOT NULL", ids)).
+		Update("sekolah_id", sekolahID).Error; err != nil {
+		return err
+	}
+	return tx.Model(&entities.Arsip{}).Where("id IN ?", ids).Update("sekolah_id", sekolahID).Error
+}

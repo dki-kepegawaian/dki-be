@@ -131,6 +131,9 @@ tags:
       dokumen dari modul hanya bisa diganti versinya oleh Sudin. Setiap lihat, unduh, unggah, dan ganti versi tercatat
       di log yang tidak dapat diubah (R4). Kasus disiplin tidak diarsipkan di sini.
 
+      Arsip ikut guru: saat sekolah pendidik diubah (`PUT /api/pendidik/{id}` atau impor Anjab), semua arsipnya
+      beserta berkas tiap versinya pindah ke sekolah baru. Operator sekolah lama tidak bisa membukanya lagi.
+
       Kategori: `sk`, `tunjangan`, `ijazah`, `kinerja`, `surat`, `lainnya`.
 
   - name: Dasbor Lintas Modul

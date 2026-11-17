@@ -5,6 +5,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -61,6 +62,12 @@ func (r *pendidikRepository) GetByID(ctx context.Context, actor entities.User, i
 	return p, err
 }
 
+// Save menyimpan pendidik; arsipnya ikut pindah bila sekolahnya berubah.
 func (r *pendidikRepository) Save(ctx context.Context, p *entities.Pendidik) error {
-	return r.db.WithContext(ctx).Omit("Sekolah").Save(p).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit("Sekolah").Save(p).Error; err != nil {
+			return err
+		}
+		return arsipkan.IkutPindah(tx, p.ID, p.SekolahID)
+	})
 }

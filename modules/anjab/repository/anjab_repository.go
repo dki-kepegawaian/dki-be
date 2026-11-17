@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/penerima"
 	"github.com/google/uuid"
@@ -354,7 +355,11 @@ func (r *anjabRepository) PendidikTanpaNIP(ctx context.Context, tx *gorm.DB, sek
 }
 
 func (r *anjabRepository) SavePendidik(ctx context.Context, tx *gorm.DB, p *entities.Pendidik) error {
-	return r.tx(tx).WithContext(ctx).Omit(clause.Associations).Save(p).Error
+	db := r.tx(tx).WithContext(ctx)
+	if err := db.Omit(clause.Associations).Save(p).Error; err != nil {
+		return err
+	}
+	return arsipkan.IkutPindah(db, p.ID, p.SekolahID) // arsip ikut guru bila impor memindahkan sekolahnya
 }
 
 func (r *anjabRepository) OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error) {

@@ -16,6 +16,7 @@ const (
 	DisiplinStatusTindakLanjut      = "tindak_lanjut"
 	DisiplinStatusSelesai           = "selesai"
 	DisiplinStatusTidakDilanjutkan  = "tidak_dilanjutkan"
+	DisiplinStatusTerkunci          = "terkunci"
 
 	DisiplinTingkatRingan = "ringan"
 	DisiplinTingkatSedang = "sedang"
@@ -121,6 +122,11 @@ type Disiplin struct {
 	// DS8: laporan pelaksanaan dari sekolah
 	CatatanPelaksanaan string     `gorm:"type:text"`
 	PelaksanaanAt      *time.Time `gorm:"type:timestamp with time zone"`
+
+	// Akses PIN untuk operator sekolah (status & detail dimasking sampai PIN benar).
+	PinHash           string     `gorm:"type:varchar(255)"`
+	PinGagal          int        `gorm:"not null;default:0"`
+	PinTerkunciSampai *time.Time `gorm:"type:timestamp with time zone"`
 
 	Pendidik      *Pendidik         `gorm:"foreignKey:PendidikID;constraint:OnDelete:RESTRICT"`
 	Sekolah       *Sekolah          `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT"`

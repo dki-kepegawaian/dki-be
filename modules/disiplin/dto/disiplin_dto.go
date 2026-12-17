@@ -125,6 +125,16 @@ type (
 		Catatan string `json:"catatan" binding:"max=2000"`
 	}
 
+	BukaStatusRequest struct {
+		Pin string `json:"pin" binding:"required,len=6"`
+	}
+
+	ResetPinResponse struct {
+		ID    string `json:"id"`
+		Nomor string `json:"nomor"`
+		Pin   string `json:"pin"`
+	}
+
 	Filter struct {
 		Status    []string
 		SekolahID string
@@ -248,6 +258,8 @@ type (
 		Nomor                 string                       `json:"nomor"`
 		Status                string                       `json:"status"`
 		Tahap                 string                       `json:"tahap"`
+		Terkunci              bool                         `json:"terkunci,omitempty"`
+		Pin                   string                       `json:"pin,omitempty"`
 		Tenggat               *string                      `json:"tenggat"`
 		JenisPelanggaran      string                       `json:"jenis_pelanggaran"`
 		JenisPelanggaranLabel string                       `json:"jenis_pelanggaran_label"`
@@ -288,6 +300,7 @@ type (
 type Tampilan struct {
 	Internal      bool // staf Sudin, pimpinan, admin
 	SembunyikanID bool // daftar untuk pimpinan: identitas guru hanya di halaman kasus (B1)
+	Terkunci      bool // operator sekolah sebelum membuka status dengan PIN
 	Detail        bool
 }
 
@@ -361,6 +374,21 @@ var riwayatUntukSekolah = map[string]bool{
 
 func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disiplin) DisiplinResponse {
 	id := d.ID.String()
+	if t.Terkunci {
+		r := DisiplinResponse{
+			ID:        id,
+			Nomor:     d.Nomor,
+			Status:    entities.DisiplinStatusTerkunci,
+			Tahap:     "••••••",
+			Terkunci:  true,
+			CreatedAt: d.CreatedAt,
+			UpdatedAt: d.UpdatedAt,
+		}
+		if s := d.Sekolah; s != nil {
+			r.Sekolah = &SekolahRingkas{ID: s.ID.String(), NPSN: s.NPSN, Nama: s.Nama}
+		}
+		return r
+	}
 	r := DisiplinResponse{
 		ID:                    id,
 		Nomor:                 d.Nomor,
@@ -405,14 +433,16 @@ func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disip
 	r.PelaksanaanAt = d.PelaksanaanAt
 	r.PetugasSudin = kontak(d.Verifikator, true)
 
-	for _, b := range d.Berkas {
-		if (b.Internal && !t.Internal) || b.Dokumen == nil {
-			continue
+	if t.Internal {
+		for _, b := range d.Berkas {
+			if b.Dokumen == nil {
+				continue
+			}
+			r.Berkas = append(r.Berkas, BerkasResponse{
+				ID: b.DokumenID.String(), Jenis: b.Jenis, NamaAsli: b.Dokumen.NamaAsli, MimeType: b.Dokumen.MimeType,
+				Ukuran: b.Dokumen.Ukuran, URL: BerkasURL(id, b.DokumenID.String()), CreatedAt: b.CreatedAt,
+			})
 		}
-		r.Berkas = append(r.Berkas, BerkasResponse{
-			ID: b.DokumenID.String(), Jenis: b.Jenis, NamaAsli: b.Dokumen.NamaAsli, MimeType: b.Dokumen.MimeType,
-			Ukuran: b.Dokumen.Ukuran, URL: BerkasURL(id, b.DokumenID.String()), CreatedAt: b.CreatedAt,
-		})
 	}
 
 	if d.KeputusanVerifikasi != "" {

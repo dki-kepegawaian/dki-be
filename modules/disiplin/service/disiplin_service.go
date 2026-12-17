@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"mime/multipart"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/storage"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -49,6 +52,8 @@ type DisiplinService interface {
 	TindakLanjut(ctx context.Context, actor entities.User, id string, req dto.TindakLanjutRequest) (dto.DisiplinResponse, error)
 	LaporanPelaksanaan(ctx context.Context, actor entities.User, id string, req dto.LaporanPelaksanaanRequest) (dto.DisiplinResponse, error)
 	Tutup(ctx context.Context, actor entities.User, id string, req dto.TutupRequest) (dto.DisiplinResponse, error)
+	BukaStatus(ctx context.Context, actor entities.User, id string, req dto.BukaStatusRequest) (dto.DisiplinResponse, error)
+	ResetPin(ctx context.Context, actor entities.User, id string) (dto.ResetPinResponse, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.DisiplinResponse, error)
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.DisiplinResponse, int64, error)
 	Ringkasan(ctx context.Context, actor entities.User) (dto.RingkasanResponse, error)
@@ -75,6 +80,19 @@ func NewDisiplinService(
 }
 
 func internal(actor entities.User) bool { return actor.Role != constants.ENUM_ROLE_OPERATOR_SEKOLAH }
+
+func generatePin() (string, string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		return "", "", err
+	}
+	pin := fmt.Sprintf("%06d", n.Int64())
+	hash, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+	if err != nil {
+		return "", "", err
+	}
+	return pin, string(hash), nil
+}
 
 func hariIni() time.Time {
 	n := time.Now().In(wib)
@@ -116,19 +134,14 @@ func (s *disiplinService) transaksi(ctx context.Context, fn func(tx *gorm.DB, si
 	return err
 }
 
-// lampirkan menyimpan berkas dan menautkannya ke kasus. Berkas internal disimpan tanpa
-// sekolah_id supaya tidak bisa diunduh sekolah lewat /api/dokumen; aksesnya hanya lewat
-// /api/disiplin/:id/dokumen/:dokumen_id.
+// lampirkan menyimpan berkas dan menautkannya ke kasus. Semua berkas kasus disiplin
+// disimpan tanpa sekolah_id agar sekolah tidak pernah dapat mengakses berkas lewat /api/dokumen.
 func (s *disiplinService) lampirkan(ctx context.Context, tx *gorm.DB, simpan func(*entities.Dokumen), actor entities.User, d *entities.Disiplin, jenis string, fh *multipart.FileHeader) error {
 	if fh == nil {
 		return nil
 	}
 	isInternal := entities.DisiplinBerkasInternal(jenis)
-	var sekolahID *uuid.UUID
-	if !isInternal {
-		sekolahID = &d.SekolahID
-	}
-	doc, err := s.dokumen.Simpan(ctx, tx, fh, sekolahID, actor.ID)
+	doc, err := s.dokumen.Simpan(ctx, tx, fh, nil, actor.ID)
 	if err != nil {
 		return err
 	}
@@ -210,6 +223,11 @@ func (s *disiplinService) Lapor(ctx context.Context, actor entities.User, req dt
 		return dto.DisiplinResponse{}, err
 	}
 
+	pin, pinHash, err := generatePin()
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+
 	var id uuid.UUID
 	err = s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID)
@@ -230,6 +248,7 @@ func (s *disiplinService) Lapor(ctx context.Context, actor entities.User, req dt
 			Nomor: nomor, PendidikID: p.ID, SekolahID: p.SekolahID, DilaporkanOleh: actor.ID,
 			Status: entities.DisiplinStatusRegistrasi, Tenggat: tenggat(tenggatVerifikasi),
 			JenisPelanggaran: req.JenisPelanggaran, Uraian: uraian, Kronologi: kronologi,
+			PinHash: pinHash,
 		}
 		if err := s.repo.Create(ctx, tx, &d); err != nil {
 			return err
@@ -256,7 +275,12 @@ func (s *disiplinService) Lapor(ctx context.Context, actor entities.User, req dt
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	return s.Detail(ctx, actor, id.String())
+	res, err := s.Detail(ctx, actor, id.String())
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	res.Pin = pin
+	return res, nil
 }
 
 func (s *disiplinService) Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.DisiplinResponse, error) {
@@ -347,7 +371,11 @@ func (s *disiplinService) Lengkapi(ctx context.Context, actor entities.User, id 
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	return s.Detail(ctx, actor, id)
+	detail, err := s.repo.GetDetail(ctx, actor, id)
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	return dto.FromEntity(detail, dto.Tampilan{Internal: false, Detail: true}, nil), nil
 }
 
 func (s *disiplinService) Pemeriksaan(ctx context.Context, actor entities.User, id string, req dto.PemeriksaanRequest) (dto.DisiplinResponse, error) {
@@ -609,7 +637,11 @@ func (s *disiplinService) LaporanPelaksanaan(ctx context.Context, actor entities
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	return s.Detail(ctx, actor, id)
+	detail, err := s.repo.GetDetail(ctx, actor, id)
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	return dto.FromEntity(detail, dto.Tampilan{Internal: false, Detail: true}, nil), nil
 }
 
 func (s *disiplinService) Tutup(ctx context.Context, actor entities.User, id string, req dto.TutupRequest) (dto.DisiplinResponse, error) {
@@ -663,22 +695,29 @@ func (s *disiplinService) Detail(ctx context.Context, actor entities.User, id st
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	var riwayat []entities.Disiplin
-	if internal(actor) {
-		riwayat, err = s.repo.RiwayatHukuman(ctx, actor, d.PendidikID, d.ID)
-		if err != nil {
-			return dto.DisiplinResponse{}, err
-		}
+	if !internal(actor) {
+		return dto.FromEntity(d, dto.Tampilan{Internal: false, Terkunci: true}, nil), nil
 	}
-	return dto.FromEntity(d, dto.Tampilan{Internal: internal(actor), Detail: true}, riwayat), nil
+	riwayat, err := s.repo.RiwayatHukuman(ctx, actor, d.PendidikID, d.ID)
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	return dto.FromEntity(d, dto.Tampilan{Internal: true, Detail: true}, riwayat), nil
 }
 
 func (s *disiplinService) Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.DisiplinResponse, int64, error) {
+	if !internal(actor) {
+		f.Status = nil
+	}
 	items, total, err := s.repo.List(ctx, actor, f)
 	if err != nil {
 		return nil, 0, err
 	}
-	t := dto.Tampilan{Internal: internal(actor), SembunyikanID: actor.Role == constants.ENUM_ROLE_PIMPINAN}
+	t := dto.Tampilan{
+		Internal:      internal(actor),
+		SembunyikanID: actor.Role == constants.ENUM_ROLE_PIMPINAN,
+		Terkunci:      !internal(actor),
+	}
 	out := make([]dto.DisiplinResponse, 0, len(items))
 	for _, d := range items {
 		out = append(out, dto.FromEntity(d, t, nil))
@@ -690,6 +729,15 @@ func (s *disiplinService) Ringkasan(ctx context.Context, actor entities.User) (d
 	per, err := s.repo.PerStatus(ctx, actor)
 	if err != nil {
 		return dto.RingkasanResponse{}, err
+	}
+	if !internal(actor) {
+		var total int64
+		for _, v := range per {
+			total += v
+		}
+		return dto.RingkasanResponse{
+			PerStatus: map[string]int64{entities.DisiplinStatusTerkunci: total},
+		}, nil
 	}
 	dekat, err := s.repo.TenggatDekat(ctx, actor, *tenggat(5))
 	if err != nil {
@@ -704,8 +752,94 @@ func (s *disiplinService) Ringkasan(ctx context.Context, actor entities.User) (d
 	}, nil
 }
 
+func (s *disiplinService) BukaStatus(ctx context.Context, actor entities.User, id string, req dto.BukaStatusRequest) (dto.DisiplinResponse, error) {
+	var authErr error
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		d, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if d.PinTerkunciSampai != nil && time.Now().Before(*d.PinTerkunciSampai) {
+			authErr = utils.ErrForbidden("terlalu banyak percobaan PIN salah, coba lagi dalam 15 menit")
+			return nil
+		}
+		if d.PinHash == "" {
+			authErr = utils.ErrConflict("PIN belum tersedia untuk kasus ini, hubungi Sudin untuk reset PIN")
+			return nil
+		}
+		if bcrypt.CompareHashAndPassword([]byte(d.PinHash), []byte(req.Pin)) != nil {
+			d.PinGagal++
+			if d.PinGagal >= 5 {
+				t := time.Now().Add(15 * time.Minute)
+				d.PinTerkunciSampai = &t
+				d.PinGagal = 0
+			}
+			if err := s.repo.Update(ctx, tx, &d); err != nil {
+				return err
+			}
+			if d.PinTerkunciSampai != nil && time.Now().Before(*d.PinTerkunciSampai) {
+				authErr = utils.ErrForbidden("terlalu banyak percobaan PIN salah, coba lagi dalam 15 menit")
+			} else {
+				authErr = utils.ErrForbidden("PIN tidak sesuai")
+			}
+			return nil
+		}
+		if d.PinGagal != 0 || d.PinTerkunciSampai != nil {
+			d.PinGagal = 0
+			d.PinTerkunciSampai = nil
+			if err := s.repo.Update(ctx, tx, &d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	if authErr != nil {
+		return dto.DisiplinResponse{}, authErr
+	}
+	detail, err := s.repo.GetDetail(ctx, actor, id)
+	if err != nil {
+		return dto.DisiplinResponse{}, err
+	}
+	return dto.FromEntity(detail, dto.Tampilan{Internal: false, Detail: true}, nil), nil
+}
+
+func (s *disiplinService) ResetPin(ctx context.Context, actor entities.User, id string) (dto.ResetPinResponse, error) {
+	pin, pinHash, err := generatePin()
+	if err != nil {
+		return dto.ResetPinResponse{}, err
+	}
+	var out dto.ResetPinResponse
+	err = s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		d, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		d.PinHash = pinHash
+		d.PinGagal = 0
+		d.PinTerkunciSampai = nil
+		if err := s.repo.Update(ctx, tx, &d); err != nil {
+			return err
+		}
+		if err := aktivitas.Catat(tx, actor.ID, "disiplin.reset_pin", "disiplin", d.ID, d.Nomor); err != nil {
+			return err
+		}
+		out = dto.ResetPinResponse{ID: d.ID.String(), Nomor: d.Nomor, Pin: pin}
+		return nil
+	})
+	if err != nil {
+		return dto.ResetPinResponse{}, err
+	}
+	return out, nil
+}
+
 func (s *disiplinService) BukaBerkas(ctx context.Context, actor entities.User, id, dokumenID string) (entities.Dokumen, io.ReadCloser, int64, error) {
-	b, err := s.repo.GetBerkas(ctx, actor, id, dokumenID, internal(actor))
+	if !internal(actor) {
+		return entities.Dokumen{}, nil, 0, utils.ErrForbidden("berkas kasus disiplin hanya dapat diakses oleh Sudin")
+	}
+	b, err := s.repo.GetBerkas(ctx, actor, id, dokumenID, true)
 	if err != nil {
 		return entities.Dokumen{}, nil, 0, err
 	}

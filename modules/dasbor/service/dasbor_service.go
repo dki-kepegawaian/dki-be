@@ -115,6 +115,9 @@ func pegawai(actor entities.User, m spek.Modul, nama *string) *string {
 	if m.SembunyikanUntukPimpinan && actor.Role == constants.ENUM_ROLE_PIMPINAN {
 		return nil
 	}
+	if m.Kode == "disiplin" && actor.Role == constants.ENUM_ROLE_OPERATOR_SEKOLAH {
+		return nil
+	}
 	return nama
 }
 
@@ -160,6 +163,9 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 			tenggat := helpers.TambahHariKerja(b.UpdatedAt, t.HariKerja)
 			if m.PunyaTenggat && b.Tenggat != nil {
 				tenggat = *b.Tenggat
+			}
+			if m.Kode == "disiplin" && actor.Role == constants.ENUM_ROLE_OPERATOR_SEKOLAH {
+				t.Tindakan = "Ada pengajuan yang perlu perbaikan"
 			}
 			tambah(m.Kode, m.Label, b, t, tenggat, pegawai(actor, m, b.PendidikNama))
 		}

@@ -30,6 +30,8 @@ type DisiplinController interface {
 	TindakLanjut(ctx *gin.Context)
 	LaporanPelaksanaan(ctx *gin.Context)
 	Tutup(ctx *gin.Context)
+	BukaStatus(ctx *gin.Context)
+	ResetPin(ctx *gin.Context)
 }
 
 type disiplinController struct {
@@ -202,4 +204,20 @@ func (c *disiplinController) Tutup(ctx *gin.Context) {
 		func(ctx *gin.Context, id string, req dto.TutupRequest) (dto.DisiplinResponse, error) {
 			return c.service.Tutup(ctx.Request.Context(), middlewares.Actor(ctx), id, req)
 		})
+}
+
+func (c *disiplinController) BukaStatus(ctx *gin.Context) {
+	aksi(ctx, binding.JSON, "gagal membuka status kasus", "status kasus terbuka",
+		func(ctx *gin.Context, id string, req dto.BukaStatusRequest) (dto.DisiplinResponse, error) {
+			return c.service.BukaStatus(ctx.Request.Context(), middlewares.Actor(ctx), id, req)
+		})
+}
+
+func (c *disiplinController) ResetPin(ctx *gin.Context) {
+	res, err := c.service.ResetPin(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"))
+	if err != nil {
+		utils.RespondError(ctx, "gagal mereset PIN", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("PIN kasus diperbarui", res))
 }

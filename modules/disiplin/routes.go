@@ -27,10 +27,12 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r.GET("/:id/dokumen/:dokumen_id", semua, c.UnduhBerkas)
 
 	r.POST("", operator, c.Lapor)
+	r.POST("/:id/buka-status", operator, c.BukaStatus)
 	r.POST("/:id/kelengkapan", operator, c.Lengkapi)
 	r.POST("/:id/laporan-pelaksanaan", operator, c.LaporanPelaksanaan)
 
 	r.POST("/:id/verifikasi", staf, c.Verifikasi)
+	r.POST("/:id/reset-pin", staf, c.ResetPin)
 	r.POST("/:id/pemeriksaan", staf, c.Pemeriksaan)
 	r.POST("/:id/rekomendasi", staf, c.Rekomendasi)
 	r.POST("/:id/catat-keputusan", staf, c.CatatKeputusan)

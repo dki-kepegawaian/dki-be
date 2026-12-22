@@ -81,7 +81,7 @@ func (s *pendidikService) isi(ctx context.Context, actor entities.User, p *entit
 	p.Sekolah = nil
 	p.Nama = req.Nama
 	p.NIP = req.NIP
-	p.NIK = req.NIK
+	p.NIK = entities.NIK(req.NIK)
 	p.NUPTK = req.NUPTK
 	p.NRK = req.NRK
 	p.NIKKI = req.NIKKI

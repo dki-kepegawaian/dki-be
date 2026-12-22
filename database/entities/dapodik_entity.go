@@ -11,6 +11,7 @@ const (
 	DapodikStatusBaru              = "baru"
 	DapodikStatusPerluInfoTambahan = "perlu_info_tambahan"
 	DapodikStatusSelesai           = "selesai"
+	DapodikStatusDibatalkan        = "dibatalkan"
 
 	DapodikJenisRevisiAkunOperator = "revisi_akun_operator"
 	DapodikJenisAutentikasiPTK     = "autentikasi_ptk"
@@ -23,6 +24,11 @@ const (
 	DapodikLampiranPengajuan    = "pengajuan"
 	DapodikLampiranInfoTambahan = "info_tambahan"
 )
+
+// DapodikStatusFinal adalah status tiket yang tidak bisa diubah lagi.
+func DapodikStatusFinal(status string) bool {
+	return status == DapodikStatusSelesai || status == DapodikStatusDibatalkan
+}
 
 // DapodikTiket adalah tiket layanan Dapodik yang diajukan operator sekolah dan
 // ditinjau staf Sudin (admin Dapodik). Pemrosesan di aplikasi Dapodik terjadi di luar sistem.

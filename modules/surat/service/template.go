@@ -93,12 +93,19 @@ func penandaTangan(sudin *entities.Sudin) string {
 	return "Kepala " + kop(sudin)
 }
 
-// formatNIP: 198706142010012015 -> 19870614 201001 2 015.
-func formatNIP(nip *string) string {
-	if nip == nil || *nip == "" {
-		return "-"
+// barisIdentitas: NIP; tanpa NIP (mis. guru KKI) memakai NIKKI; tanpa keduanya nil.
+func barisIdentitas(p *entities.Pendidik) *[2]string {
+	if p.NIP != nil && *p.NIP != "" {
+		return &[2]string{"NIP", formatNIP(*p.NIP)}
 	}
-	n := *nip
+	if n := strings.TrimSpace(p.NIKKI); n != "" {
+		return &[2]string{"NIKKI", n}
+	}
+	return nil
+}
+
+// formatNIP: 198706142010012015 -> 19870614 201001 2 015.
+func formatNIP(n string) string {
 	if len(n) != 18 {
 		return n
 	}
@@ -172,13 +179,15 @@ func renderPDF(s entities.Surat) ([]byte, error) {
 	pdf.MultiCell(lebar, 6, tr(isi.Replace(t.Pembuka)), "", "J", false)
 	pdf.Ln(2)
 
-	baris := [][2]string{
-		{"Nama", p.Nama},
-		{"NIP", formatNIP(p.NIP)},
-		{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
-		{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
-		{"Unit kerja", unitKerja},
+	baris := [][2]string{{"Nama", p.Nama}}
+	if id := barisIdentitas(p); id != nil {
+		baris = append(baris, *id)
 	}
+	baris = append(baris,
+		[2]string{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
+		[2]string{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
+		[2]string{"Unit kerja", unitKerja},
+	)
 	for _, b := range baris {
 		pdf.SetX(35)
 		pdf.CellFormat(40, 6, tr(b[0]), "", 0, "L", false, 0, "")

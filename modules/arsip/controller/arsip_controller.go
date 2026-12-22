@@ -8,6 +8,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/arsip/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/arsip/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -34,7 +35,7 @@ func NewArsipController(s service.ArsipService) ArsipController {
 }
 
 func (c *arsipController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	items, total, err := c.service.Daftar(ctx.Request.Context(), middlewares.Actor(ctx), dto.Filter{
 		PendidikID: ctx.Query("pendidik_id"), Kategori: ctx.Query("kategori"), Search: p.Search,
 		Offset: p.GetOffset(), Limit: p.GetLimit(),
@@ -75,7 +76,7 @@ func (c *arsipController) Unduh(ctx *gin.Context) {
 		versi = n
 	}
 	inline := ctx.Query("inline") == "1"
-	doc, r, size, err := c.service.Buka(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), versi, inline)
+	doc, r, size, err := c.service.Buka(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), versi, ctx.Query("lampiran") == "1", inline)
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengunduh arsip", err)
 		return
@@ -94,7 +95,7 @@ func (c *arsipController) Unduh(ctx *gin.Context) {
 func (c *arsipController) Unggah(ctx *gin.Context) {
 	var req dto.UnggahRequest
 	if err := ctx.ShouldBindWith(&req, binding.FormMultipart); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	res, err := c.service.Unggah(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -108,7 +109,7 @@ func (c *arsipController) Unggah(ctx *gin.Context) {
 func (c *arsipController) VersiBaru(ctx *gin.Context) {
 	var req dto.VersiRequest
 	if err := ctx.ShouldBindWith(&req, binding.FormMultipart); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	res, err := c.service.VersiBaru(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -127,7 +128,7 @@ func logFilter(ctx *gin.Context, p pagination.PaginationRequest) dto.LogFilter {
 }
 
 func (c *arsipController) Log(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	rows, total, err := c.service.Log(ctx.Request.Context(), middlewares.Actor(ctx), logFilter(ctx, p))
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengambil log arsip", err)
@@ -137,7 +138,7 @@ func (c *arsipController) Log(ctx *gin.Context) {
 }
 
 func (c *arsipController) LogCSV(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	data, err := c.service.LogCSV(ctx.Request.Context(), middlewares.Actor(ctx), logFilter(ctx, p))
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengekspor log arsip", err)

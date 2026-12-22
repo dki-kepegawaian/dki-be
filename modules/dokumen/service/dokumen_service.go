@@ -38,6 +38,8 @@ type DokumenService interface {
 	Hapus(docs ...entities.Dokumen)
 	// Buka mengembalikan dokumen dan isinya jika actor berhak. Pemanggil wajib menutup reader.
 	Buka(ctx context.Context, actor entities.User, id string) (entities.Dokumen, io.ReadCloser, int64, error)
+	// CatatAksesArsip mencatat pembukaan dokumen yang juga tersimpan di arsip.
+	CatatAksesArsip(ctx context.Context, actor entities.User, dokumenID uuid.UUID, inline bool) error
 }
 
 type dokumenService struct {
@@ -128,6 +130,26 @@ func (s *dokumenService) Hapus(docs ...entities.Dokumen) {
 		}
 		cancel()
 	}
+}
+
+// CatatAksesArsip menulis log arsip bila dokumen adalah berkas atau lampiran arsip, supaya
+// pembukaan lewat /api/dokumen tercatat sama seperti lewat /api/arsip.
+func (s *dokumenService) CatatAksesArsip(ctx context.Context, actor entities.User, dokumenID uuid.UUID, inline bool) error {
+	var versi []entities.ArsipVersi
+	db := s.db.WithContext(ctx)
+	if err := db.Where("dokumen_id = ? OR lampiran_dokumen_id = ?", dokumenID, dokumenID).Find(&versi).Error; err != nil {
+		return err
+	}
+	aksi := entities.ArsipAksiMengunduh
+	if inline {
+		aksi = entities.ArsipAksiMelihat
+	}
+	for _, v := range versi {
+		if err := db.Create(&entities.ArsipLog{ArsipID: v.ArsipID, Versi: v.Versi, Aksi: aksi, UserID: actor.ID}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *dokumenService) Buka(ctx context.Context, actor entities.User, id string) (entities.Dokumen, io.ReadCloser, int64, error) {

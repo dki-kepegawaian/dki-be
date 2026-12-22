@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/cuti/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/cuti/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -24,6 +24,8 @@ type CutiController interface {
 	Perbaiki(ctx *gin.Context)
 	Periksa(ctx *gin.Context)
 	TerimaSuratFisik(ctx *gin.Context)
+	Kembalikan(ctx *gin.Context)
+	Batalkan(ctx *gin.Context)
 	Putuskan(ctx *gin.Context)
 }
 
@@ -37,7 +39,7 @@ func NewCutiController(s service.CutiService) CutiController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -57,7 +59,7 @@ func (c *cutiController) Ajukan(ctx *gin.Context) {
 }
 
 func (c *cutiController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")
@@ -87,7 +89,7 @@ func (c *cutiController) Ringkasan(ctx *gin.Context) {
 }
 
 func (c *cutiController) SisaTahunan(ctx *gin.Context) {
-	tahun := time.Now().Year()
+	tahun := service.HariIni().Year()
 	if t := ctx.Query("tahun"); t != "" {
 		v, err := strconv.Atoi(t)
 		if err != nil || v < 2000 || v > 2100 {
@@ -150,6 +152,32 @@ func (c *cutiController) TerimaSuratFisik(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("penerimaan surat fisik tercatat", res))
+}
+
+func (c *cutiController) Kembalikan(ctx *gin.Context) {
+	var req dto.KembalikanRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.Kembalikan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengembalikan pengajuan cuti", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengajuan cuti dikembalikan ke sekolah", res))
+}
+
+func (c *cutiController) Batalkan(ctx *gin.Context) {
+	var req dto.BatalkanRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal membatalkan pengajuan cuti", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengajuan cuti dibatalkan", res))
 }
 
 func (c *cutiController) Putuskan(ctx *gin.Context) {

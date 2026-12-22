@@ -27,8 +27,10 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	r.POST("", operator, c.Ajukan)
 	r.POST("/:id/perbaikan", operator, c.Perbaiki)
+	r.POST("/:id/batalkan", operator, c.Batalkan)
 
 	r.POST("/:id/periksa", staf, c.Periksa)
 	r.POST("/terima-surat-fisik", staf, c.TerimaSuratFisik)
+	r.POST("/:id/kembalikan", staf, c.Kembalikan)
 	r.POST("/:id/keputusan", staf, c.Putuskan)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/disiplin/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/disiplin/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -44,7 +45,7 @@ func NewDisiplinController(s service.DisiplinService) DisiplinController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -79,7 +80,7 @@ func (c *disiplinController) Lapor(ctx *gin.Context) {
 }
 
 func (c *disiplinController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")

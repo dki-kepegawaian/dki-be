@@ -581,7 +581,7 @@ func (s *anjabService) upsertPendidik(ctx context.Context, tx *gorm.DB, guru []g
 			}
 		}
 		pd.Sekolah = nil
-		pd.SekolahID, pd.Nama, pd.NIK, pd.StatusKepegawaian = g.sekolah.ID, g.nama, g.nik, g.status
+		pd.SekolahID, pd.Nama, pd.NIK, pd.StatusKepegawaian = g.sekolah.ID, g.nama, entities.NIK(g.nik), g.status
 		if g.nip != "" {
 			nip := g.nip
 			pd.NIP = &nip

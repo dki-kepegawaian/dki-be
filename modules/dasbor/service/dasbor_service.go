@@ -115,10 +115,16 @@ func pegawai(actor entities.User, m spek.Modul, nama *string) *string {
 	if m.SembunyikanUntukPimpinan && actor.Role == constants.ENUM_ROLE_PIMPINAN {
 		return nil
 	}
-	if m.Kode == "disiplin" && actor.Role == constants.ENUM_ROLE_OPERATOR_SEKOLAH {
+	if terkunci(actor, m) {
 		return nil
 	}
 	return nama
+}
+
+// terkunci: operator sekolah hanya melihat kasus disiplin setelah memasukkan PIN (modul disiplin),
+// jadi daftar lintas modul tidak boleh membuka status, pegawai, atau tenggatnya.
+func terkunci(actor entities.User, m spek.Modul) bool {
+	return m.Kode == "disiplin" && actor.Role == constants.ENUM_ROLE_OPERATOR_SEKOLAH
 }
 
 func (s *dasborService) hariIni() time.Time {
@@ -164,7 +170,8 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 			if m.PunyaTenggat && b.Tenggat != nil {
 				tenggat = *b.Tenggat
 			}
-			if m.Kode == "disiplin" && actor.Role == constants.ENUM_ROLE_OPERATOR_SEKOLAH {
+			if terkunci(actor, m) {
+				b.Status = entities.DisiplinStatusTerkunci
 				t.Tindakan = "Ada pengajuan yang perlu perbaikan"
 			}
 			tambah(m.Kode, m.Label, b, t, tenggat, pegawai(actor, m, b.PendidikNama))
@@ -252,7 +259,12 @@ func (s *dasborService) Pengajuan(ctx context.Context, actor entities.User, modu
 		if !m.Pengajuan || (len(pilih) > 0 && !pilih[m.Kode]) {
 			continue
 		}
-		sar := repository.Saring{Search: search, Limit: offset + limit}
+		rahasia := terkunci(actor, m)
+		if rahasia && kelompok != "" {
+			continue // kelompok membocorkan status kasus
+		}
+		// Pencarian nama atau NIP akan mengaitkan kasus terkunci dengan gurunya.
+		sar := repository.Saring{Search: search, HanyaNomor: rahasia, Limit: offset + limit}
 		switch kelompok {
 		case "":
 		case spek.KelompokSelesai:
@@ -275,9 +287,14 @@ func (s *dasborService) Pengajuan(ctx context.Context, actor entities.User, modu
 		}
 		total += n
 		for _, b := range rows {
+			kel := m.Kelompok(b.Status)
+			if rahasia {
+				b.Status, kel = entities.DisiplinStatusTerkunci, entities.DisiplinStatusTerkunci
+				b.UpdatedAt = b.CreatedAt
+			}
 			all = append(all, PengajuanItem{
 				Modul: m.Kode, ModulLabel: m.Label, ID: b.ID, Nomor: b.Nomor, Pegawai: pegawai(actor, m, b.PendidikNama),
-				Sekolah: b.SekolahNama, Status: b.Status, Kelompok: m.Kelompok(b.Status), Diajukan: b.CreatedAt,
+				Sekolah: b.SekolahNama, Status: b.Status, Kelompok: kel, Diajukan: b.CreatedAt,
 				Diperbarui: b.UpdatedAt, Tautan: "/" + m.Kode + "/" + b.ID.String(),
 			})
 		}
@@ -323,6 +340,11 @@ func (s *dasborService) Ringkasan(ctx context.Context, actor entities.User, bula
 		st := ModulStat{Kode: m.Kode, Label: m.Label, PerStatus: map[string]int64{}}
 		var detik float64
 		for _, r := range rows {
+			if terkunci(actor, m) {
+				st.PerStatus[entities.DisiplinStatusTerkunci] += r.Jumlah
+				st.Total += r.Jumlah
+				continue
+			}
 			st.PerStatus[r.Status] = r.Jumlah
 			st.Total += r.Jumlah
 			if m.Kelompok(r.Status) == spek.KelompokSelesai {

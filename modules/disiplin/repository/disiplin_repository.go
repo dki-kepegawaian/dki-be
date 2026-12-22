@@ -137,7 +137,9 @@ func (r *disiplinRepository) List(ctx context.Context, actor entities.User, f dt
 	if f.Tahun > 0 {
 		q = q.Where("EXTRACT(YEAR FROM disiplin.created_at) = ?", f.Tahun)
 	}
-	if f.Search != "" {
+	if f.Search != "" && f.HanyaNomor {
+		q = q.Where("disiplin.nomor ILIKE ?", "%"+f.Search+"%")
+	} else if f.Search != "" {
 		q = q.Joins("JOIN pendidik ON pendidik.id = disiplin.pendidik_id").
 			Where("(disiplin.nomor ILIKE ? OR pendidik.nama ILIKE ? OR pendidik.nip LIKE ?)",
 				"%"+f.Search+"%", "%"+f.Search+"%", f.Search+"%")

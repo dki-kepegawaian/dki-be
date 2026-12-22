@@ -3,10 +3,13 @@ package controller
 import (
 	"net/http"
 
+	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -27,8 +30,20 @@ func NewPendidikController(s service.PendidikService) PendidikController {
 	return &pendidikController{service: s}
 }
 
+// tampilan menambahkan NIK utuh untuk pengelola data (staf Sudin dan admin); peran lain
+// menerima NIK tersamar dari entitas.
+func tampilan(actor entities.User, p entities.Pendidik) any {
+	if actor.Role != constants.ENUM_ROLE_STAF_SUDIN && actor.Role != constants.ENUM_ROLE_ADMIN {
+		return p
+	}
+	return struct {
+		entities.Pendidik
+		NIK string `json:"nik"`
+	}{p, string(p.NIK)}
+}
+
 func (c *pendidikController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	items, total, err := c.service.Daftar(ctx.Request.Context(), middlewares.Actor(ctx), repository.Filter{
 		Search:            p.Search,
 		SekolahID:         ctx.Query("sekolah_id"),
@@ -49,13 +64,13 @@ func (c *pendidikController) Detail(ctx *gin.Context) {
 		utils.RespondError(ctx, "gagal mengambil pendidik", err)
 		return
 	}
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil pendidik", item))
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil pendidik", tampilan(middlewares.Actor(ctx), item)))
 }
 
 func (c *pendidikController) Tambah(ctx *gin.Context) {
 	var req dto.PendidikRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data pendidik tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data pendidik tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	item, err := c.service.Tambah(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -63,13 +78,13 @@ func (c *pendidikController) Tambah(ctx *gin.Context) {
 		utils.RespondError(ctx, "gagal menambah pendidik", err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("berhasil menambah pendidik", item))
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("berhasil menambah pendidik", tampilan(middlewares.Actor(ctx), item)))
 }
 
 func (c *pendidikController) Ubah(ctx *gin.Context) {
 	var req dto.PendidikRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data pendidik tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data pendidik tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	item, err := c.service.Ubah(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -77,5 +92,5 @@ func (c *pendidikController) Ubah(ctx *gin.Context) {
 		utils.RespondError(ctx, "gagal mengubah pendidik", err)
 		return
 	}
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengubah pendidik", item))
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengubah pendidik", tampilan(middlewares.Actor(ctx), item)))
 }

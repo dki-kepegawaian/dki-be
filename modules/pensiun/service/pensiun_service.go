@@ -23,13 +23,23 @@ import (
 
 const tglFormat = "2006-01-02"
 
-var daftarBerkas = entities.PensiunBerkasWajib
+var wib = time.FixedZone("WIB", 7*3600)
+
+// tanggalWIB adalah tanggal kalender WIB dari t, sebagai tengah malam UTC supaya sebanding
+// dengan tanggal hasil time.Parse.
+func tanggalWIB(t time.Time) time.Time {
+	t = t.In(wib)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func hariIni() time.Time { return tanggalWIB(time.Now()) }
 
 type PensiunService interface {
 	UnggahBerkas(ctx context.Context, actor entities.User, req dto.UnggahBerkasRequest) (*persyaratan.DokumenRingkas, error)
 	Perkiraan(ctx context.Context, actor entities.User, pendidikID string) (dto.PerkiraanResponse, error)
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.PensiunResponse, error)
 	Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.PensiunResponse, error)
+	Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.PensiunResponse, error)
 	Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.PensiunResponse, error)
 	KirimBKD(ctx context.Context, actor entities.User, id string, req dto.KirimBKDRequest) (dto.PensiunResponse, error)
 	UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.PensiunResponse, error)
@@ -135,7 +145,7 @@ func (s *pensiunService) Perkiraan(ctx context.Context, actor entities.User, pen
 	}
 	res := dto.PerkiraanResponse{
 		Pendidik: *dto.Pendidik(&p), Sekolah: dto.Sekolah(p.Sekolah), BatasUsia: entities.PensiunBatasUsia,
-		JumlahBerkasWajib: len(daftarBerkas), Kendala: kendala(p, nomor),
+		JumlahBerkasWajib: len(entities.PensiunBerkasWajib), Kendala: kendala(p, nomor),
 	}
 	if nomor != "" {
 		res.PengajuanNomor = &nomor
@@ -154,6 +164,10 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 	if !req.PernyataanDiperiksa {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("centang pernyataan bahwa isi setiap berkas sudah diperiksa")
 	}
+	if req.StatusNikah == "" {
+		req.StatusNikah = entities.PensiunNikahMenikah
+	}
+	daftarBerkas := entities.PensiunBerkasUntuk(req.StatusNikah)
 	if err := persyaratan.Lengkap(req.Berkas, daftarBerkas); err != nil {
 		return dto.PensiunResponse{}, err
 	}
@@ -192,7 +206,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 			if tmt.Day() != 1 {
 				return utils.ErrBadRequest("TMT pensiun harus tanggal 1")
 			}
-			if !tmt.After(time.Now()) {
+			if !tmt.After(hariIni()) {
 				return utils.ErrBadRequest("TMT pensiun harus di masa depan")
 			}
 		}
@@ -208,7 +222,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 		}
 		pen := entities.Pensiun{
 			Nomor: nomor, PendidikID: p.ID, SekolahID: p.SekolahID, DiajukanOleh: actor.ID,
-			Jenis: req.Jenis, TMTPensiun: tmt, Status: entities.PensiunStatusDiajukan,
+			Jenis: req.Jenis, StatusNikah: req.StatusNikah, TMTPensiun: tmt, Status: entities.PensiunStatusDiajukan,
 		}
 		if err := s.repo.Create(ctx, tx, &pen); err != nil {
 			return err
@@ -248,6 +262,7 @@ func (s *pensiunService) Perbaiki(ctx context.Context, actor entities.User, id s
 		if p.Status != entities.PensiunStatusPerluPerbaikan {
 			return utils.ErrConflict("hanya pengajuan berstatus perlu perbaikan yang bisa diperbaiki")
 		}
+		daftarBerkas := entities.PensiunBerkasUntuk(p.StatusNikah)
 		dok, err := persyaratan.Ambil(ctx, tx, actor, p.SekolahID, req.Berkas, daftarBerkas, entities.PensiunBerkas{}.TableName())
 		if err != nil {
 			return err
@@ -275,6 +290,36 @@ func (s *pensiunService) Perbaiki(ctx context.Context, actor entities.User, id s
 	return s.Detail(ctx, actor, id)
 }
 
+// Batalkan menarik pengajuan oleh operator sebelum lolos verifikasi Sudin; pendidik bisa diajukan lagi.
+func (s *pensiunService) Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.PensiunResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.PensiunResponse{}, utils.ErrBadRequest("alasan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if p.Status != entities.PensiunStatusDiajukan && p.Status != entities.PensiunStatusPerluPerbaikan {
+			return utils.ErrConflict("hanya pengajuan berstatus diajukan atau perlu perbaikan yang bisa dibatalkan")
+		}
+		if err := s.catatTransisi(ctx, tx, actor, &p, entities.PensiunStatusDibatalkan, "pensiun.batalkan", alasan); err != nil {
+			return err
+		}
+		staf, err := s.repo.StafSudinSekolah(ctx, tx, p.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, staf, "Pengajuan pensiun dibatalkan",
+			fmt.Sprintf("%s · %s · dibatalkan %s: %s", p.Nomor, p.Pendidik.Nama, p.Sekolah.Nama, alasan), tautan(p.ID))
+	})
+	if err != nil {
+		return dto.PensiunResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
 func (s *pensiunService) Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.PensiunResponse, error) {
 	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
@@ -284,6 +329,7 @@ func (s *pensiunService) Verifikasi(ctx context.Context, actor entities.User, id
 		if p.Status != entities.PensiunStatusDiajukan {
 			return utils.ErrConflict("hanya pengajuan berstatus diajukan yang bisa diverifikasi")
 		}
+		daftarBerkas := entities.PensiunBerkasUntuk(p.StatusNikah)
 		tidakValid, err := persyaratan.Nilai(berkasPtr(&p), req.Penilaian, actor.ID, daftarBerkas)
 		if err != nil {
 			return err
@@ -319,7 +365,7 @@ func (s *pensiunService) Verifikasi(ctx context.Context, actor entities.User, id
 
 func (s *pensiunService) KirimBKD(ctx context.Context, actor entities.User, id string, req dto.KirimBKDRequest) (dto.PensiunResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalKirim)
-	if tanggal.After(time.Now()) {
+	if tanggal.After(hariIni()) {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("tanggal kirim tidak boleh di masa depan")
 	}
 	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
@@ -362,7 +408,7 @@ func (s *pensiunService) KirimBKD(ctx context.Context, actor entities.User, id s
 
 func (s *pensiunService) UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.PensiunResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalSK)
-	if tanggal.After(time.Now()) {
+	if tanggal.After(hariIni()) {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("tanggal SK tidak boleh di masa depan")
 	}
 	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {

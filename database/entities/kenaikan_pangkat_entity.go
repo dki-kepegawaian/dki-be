@@ -13,6 +13,8 @@ const (
 	KPStatusTerverifikasi  = "terverifikasi"
 	KPStatusDiusulkanKeBKD = "diusulkan_ke_bkd"
 	KPStatusSelesai        = "selesai"
+	KPStatusDitolakBKD     = "ditolak_bkd"
+	KPStatusDibatalkan     = "dibatalkan"
 )
 
 // KPBerkasWajib adalah 6 berkas persyaratan kenaikan pangkat (Figma K2).
@@ -21,7 +23,7 @@ var KPBerkasWajib = []JenisBerkas{
 	{"skp_2_tahun", "SKP 2 tahun terakhir", "Persyaratan"},
 	{"pak", "PAK (Penetapan Angka Kredit)", "Persyaratan"},
 	{"ijazah_transkrip", "Ijazah & transkrip terakhir", "Persyaratan"},
-	{"sertifikat_pendidik", "Sertifikat pendidik", "Persyaratan"},
+	{"sertifikat_pendidik", "Sertifikat pendidik atau surat keterangan belum bersertifikat pendidik", "Persyaratan"},
 	{"pengantar_kepsek", "Surat pengantar kepala sekolah", "Persyaratan"},
 }
 

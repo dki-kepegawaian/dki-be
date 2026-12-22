@@ -20,6 +20,7 @@ type (
 	AjukanRequest struct {
 		PendidikID          string            `json:"pendidik_id" binding:"required,uuid"`
 		Jenis               string            `json:"jenis" binding:"required,oneof=batas_usia atas_permintaan_sendiri"`
+		StatusNikah         string            `json:"status_nikah" binding:"omitempty,oneof=menikah belum_menikah cerai pasangan_meninggal"` // kosong = menikah
 		TMTPensiun          string            `json:"tmt_pensiun" binding:"omitempty,datetime=2006-01-02"`
 		PernyataanDiperiksa bool              `json:"pernyataan_diperiksa"`
 		Berkas              map[string]string `json:"berkas" binding:"required,max=14,dive,keys,max=40,endkeys,uuid"`
@@ -28,6 +29,11 @@ type (
 	// PerbaikiRequest: unggah ulang hanya berkas yang dinyatakan tidak valid (P6).
 	PerbaikiRequest struct {
 		Berkas map[string]string `json:"berkas" binding:"required,min=1,max=14,dive,keys,max=40,endkeys,uuid"`
+	}
+
+	// BatalkanRequest: operator menarik pengajuan sebelum lolos verifikasi Sudin.
+	BatalkanRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
 	}
 
 	// VerifikasiRequest: penilaian per berkas (P3).
@@ -95,19 +101,21 @@ type (
 	}
 
 	PensiunResponse struct {
-		ID         string           `json:"id"`
-		Nomor      string           `json:"nomor"`
-		Status     string           `json:"status"`
-		Jenis      string           `json:"jenis"`
-		TMTPensiun string           `json:"tmt_pensiun"`
-		MasaKerja  *MasaKerja       `json:"masa_kerja"`
-		Pendidik   *PendidikRingkas `json:"pendidik,omitempty"`
-		Sekolah    *SekolahRingkas  `json:"sekolah,omitempty"`
+		ID          string           `json:"id"`
+		Nomor       string           `json:"nomor"`
+		Status      string           `json:"status"`
+		Jenis       string           `json:"jenis"`
+		StatusNikah string           `json:"status_nikah"`
+		TMTPensiun  string           `json:"tmt_pensiun"`
+		MasaKerja   *MasaKerja       `json:"masa_kerja"`
+		Pendidik    *PendidikRingkas `json:"pendidik,omitempty"`
+		Sekolah     *SekolahRingkas  `json:"sekolah,omitempty"`
 
-		JumlahBerkas     int                          `json:"jumlah_berkas"`
-		BerkasTidakValid int                          `json:"berkas_tidak_valid"`
-		Berkas           []persyaratan.BerkasResponse `json:"berkas,omitempty"`
-		DiverifikasiAt   *time.Time                   `json:"diverifikasi_at"`
+		JumlahBerkas      int                          `json:"jumlah_berkas"`
+		JumlahBerkasWajib int                          `json:"jumlah_berkas_wajib"`
+		BerkasTidakValid  int                          `json:"berkas_tidak_valid"`
+		Berkas            []persyaratan.BerkasResponse `json:"berkas,omitempty"`
+		DiverifikasiAt    *time.Time                   `json:"diverifikasi_at"`
 
 		NomorSuratPengantar string                      `json:"nomor_surat_pengantar"`
 		TanggalKirim        *string                     `json:"tanggal_kirim"`
@@ -176,7 +184,7 @@ func HitungMasaKerja(p *entities.Pendidik, sampai time.Time) *MasaKerja {
 
 func FromEntity(p entities.Pensiun) PensiunResponse {
 	r := PensiunResponse{
-		ID: p.ID.String(), Nomor: p.Nomor, Status: p.Status, Jenis: p.Jenis,
+		ID: p.ID.String(), Nomor: p.Nomor, Status: p.Status, Jenis: p.Jenis, StatusNikah: p.StatusNikah,
 		TMTPensiun: p.TMTPensiun.Format(tglFormat),
 		MasaKerja:  HitungMasaKerja(p.Pendidik, p.TMTPensiun),
 		Pendidik:   Pendidik(p.Pendidik), Sekolah: Sekolah(p.Sekolah),
@@ -194,7 +202,9 @@ func FromEntity(p entities.Pensiun) PensiunResponse {
 		}
 	}
 	r.JumlahBerkas = len(p.Berkas)
-	r.Berkas = persyaratan.KeResponse(items, entities.PensiunBerkasWajib)
+	wajib := entities.PensiunBerkasUntuk(p.StatusNikah)
+	r.JumlahBerkasWajib = len(wajib)
+	r.Berkas = persyaratan.KeResponse(items, wajib)
 	for _, h := range p.Riwayat {
 		item := RiwayatResponse{
 			DariStatus: h.DariStatus, KeStatus: h.KeStatus, Oleh: h.Oleh.String(),

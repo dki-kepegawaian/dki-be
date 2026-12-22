@@ -29,9 +29,14 @@ func (c *dokumenController) Unduh(ctx *gin.Context) {
 		return
 	}
 	defer r.Close()
+	inline := ctx.Query("inline") == "1"
+	if err := c.service.CatatAksesArsip(ctx.Request.Context(), middlewares.Actor(ctx), doc.ID, inline); err != nil {
+		utils.RespondError(ctx, "gagal mengunduh dokumen", err)
+		return
+	}
 
 	disposition := "attachment"
-	if ctx.Query("inline") == "1" {
+	if inline {
 		disposition = "inline"
 	}
 	ctx.DataFromReader(http.StatusOK, size, doc.MimeType, r, map[string]string{

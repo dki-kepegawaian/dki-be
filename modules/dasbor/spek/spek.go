@@ -44,7 +44,7 @@ const (
 var DaftarModul = []Modul{
 	{
 		Kode: "cuti", Label: "Cuti", Tabel: "cuti", Pengajuan: true,
-		Final: []string{"disetujui", "ditolak"}, Perbaikan: []string{"perlu_perbaikan"}, Fisik: []string{"menunggu_surat_fisik"},
+		Final: []string{"disetujui", "ditolak", "dibatalkan"}, Perbaikan: []string{"perlu_perbaikan"}, Fisik: []string{"menunggu_surat_fisik"},
 		Tugas: []Tugas{
 			{"diajukan", staf, "Periksa berkas digital", KategoriPerluTindakan, 2},
 			{"menunggu_surat_fisik", staf, "Terima surat fisik & nota dinas", KategoriMenungguFisik, 3},
@@ -55,7 +55,7 @@ var DaftarModul = []Modul{
 	},
 	{
 		Kode: "pensiun", Label: "Pensiun", Tabel: "pensiun", Pengajuan: true,
-		Final: []string{"selesai"}, Perbaikan: []string{"perlu_perbaikan"},
+		Final: []string{"selesai", "dibatalkan"}, Perbaikan: []string{"perlu_perbaikan"},
 		Tugas: []Tugas{
 			{"diajukan", staf, "Verifikasi berkas pensiun", KategoriPerluTindakan, 3},
 			{"terverifikasi", staf, "Kirim usulan ke BKD", KategoriPerluTindakan, 5},
@@ -64,7 +64,7 @@ var DaftarModul = []Modul{
 	},
 	{
 		Kode: "kenaikan_pangkat", Label: "Kenaikan Pangkat", Tabel: "kenaikan_pangkat", Pengajuan: true,
-		Final: []string{"selesai"}, Perbaikan: []string{"perlu_perbaikan"},
+		Final: []string{"selesai", "ditolak_bkd", "dibatalkan"}, Perbaikan: []string{"perlu_perbaikan"},
 		Tugas: []Tugas{
 			{"diajukan", staf, "Verifikasi berkas usulan", KategoriPerluTindakan, 3},
 			{"terverifikasi", staf, "Kirim usulan ke BKD", KategoriPerluTindakan, 5},
@@ -85,7 +85,7 @@ var DaftarModul = []Modul{
 	},
 	{
 		Kode: "dapodik", Label: "Layanan Dapodik", Tabel: "dapodik_tiket", Pengajuan: true, PunyaTenggat: true,
-		Final: []string{"selesai"}, Perbaikan: []string{"perlu_info_tambahan"},
+		Final: []string{"selesai", "dibatalkan"}, Perbaikan: []string{"perlu_info_tambahan"},
 		Tugas: []Tugas{
 			{"baru", staf, "Proses tiket Dapodik", KategoriPerluTindakan, 3},
 			{"perlu_info_tambahan", operator, "Lengkapi info tambahan tiket", KategoriPerluTindakan, 3},

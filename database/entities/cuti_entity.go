@@ -14,6 +14,7 @@ const (
 	CutiStatusDiprosesSudin      = "diproses_sudin"
 	CutiStatusDisetujui          = "disetujui"
 	CutiStatusDitolak            = "ditolak"
+	CutiStatusDibatalkan         = "dibatalkan"
 
 	CutiJenisTahunan                = "tahunan"
 	CutiJenisBesar                  = "besar"
@@ -27,8 +28,11 @@ const (
 
 // CutiStatusSelesai adalah status final yang tidak bisa diubah lagi.
 func CutiStatusSelesai(status string) bool {
-	return status == CutiStatusDisetujui || status == CutiStatusDitolak
+	return status == CutiStatusDisetujui || status == CutiStatusDitolak || status == CutiStatusDibatalkan
 }
+
+// CutiStatusGugur: pengajuan yang tidak memakai kuota dan tidak menghalangi rentang tanggalnya.
+var CutiStatusGugur = []string{CutiStatusDitolak, CutiStatusDibatalkan}
 
 type Cuti struct {
 	ID                 uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`

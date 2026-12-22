@@ -5,6 +5,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/sekolah/repository"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -28,7 +29,7 @@ func NewSekolahController(repo repository.SekolahRepository) SekolahController {
 }
 
 func (c *sekolahController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	items, total, err := c.repo.List(ctx.Request.Context(), middlewares.Actor(ctx), repository.Filter{
 		Search:  p.Search,
 		Jenjang: ctx.Query("jenjang"),
@@ -63,7 +64,7 @@ func (c *sekolahController) Profil(ctx *gin.Context) {
 func (c *sekolahController) Ubah(ctx *gin.Context) {
 	var req repository.UbahData
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data sekolah tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data sekolah tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	item, err := c.repo.Ubah(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -77,7 +78,7 @@ func (c *sekolahController) Ubah(ctx *gin.Context) {
 func (c *sekolahController) UbahKontakSudin(ctx *gin.Context) {
 	var req repository.KontakData
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data kontak tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data kontak tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	item, err := c.repo.UbahKontakSudin(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

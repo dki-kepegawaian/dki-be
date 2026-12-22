@@ -40,6 +40,11 @@ type (
 		DataSesuai bool                  `form:"data_sesuai"`
 	}
 
+	// BukaKembaliRequest: staf Sudin mengembalikan penilaian menunggu TTD ke draf.
+	BukaKembaliRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
+	}
+
 	Filter struct {
 		Status    []string
 		Tahun     int
@@ -116,12 +121,22 @@ type (
 		UpdatedAt       time.Time         `json:"updated_at"`
 	}
 
+	// PenilaianRingkas: bila DiSekolahLain, hanya status dan nama sekolah penilainya yang diisi.
 	PenilaianRingkas struct {
-		ID         string   `json:"id"`
-		Nomor      string   `json:"nomor"`
-		Status     string   `json:"status"`
-		NilaiAkhir *float64 `json:"nilai_akhir"`
-		Predikat   string   `json:"predikat"`
+		ID            string   `json:"id"`
+		Nomor         string   `json:"nomor"`
+		Status        string   `json:"status"`
+		NilaiAkhir    *float64 `json:"nilai_akhir"`
+		Predikat      string   `json:"predikat"`
+		DiSekolahLain bool     `json:"di_sekolah_lain"`
+		SekolahNama   string   `json:"sekolah_nama"`
+	}
+
+	// PenilaianPegawai adalah penilaian seorang pegawai pada satu periode. Luar = penilaian itu
+	// milik sekolah di luar akses actor (pegawai dinilai sebelum pindah sekolah).
+	PenilaianPegawai struct {
+		entities.KinerjaPenilaian
+		Luar bool
 	}
 
 	// PegawaiResponse adalah satu baris daftar pegawai PPPK PW untuk satu periode (KP1).
@@ -198,10 +213,18 @@ func FromEntity(k entities.KinerjaPenilaian, terisi int) PenilaianResponse {
 	return r
 }
 
-func FromPegawai(p entities.Pendidik, k *entities.KinerjaPenilaian) PegawaiResponse {
+func FromPegawai(p entities.Pendidik, k *PenilaianPegawai) PegawaiResponse {
 	r := PegawaiResponse{Pendidik: *pendidik(&p), Sekolah: sekolah(p.Sekolah)}
-	if k != nil {
-		r.Penilaian = &PenilaianRingkas{ID: k.ID.String(), Nomor: k.Nomor, Status: k.Status, NilaiAkhir: k.NilaiAkhir, Predikat: k.Predikat}
+	if k == nil {
+		return r
+	}
+	r.Penilaian = &PenilaianRingkas{Status: k.Status, DiSekolahLain: k.Luar}
+	if k.Sekolah != nil {
+		r.Penilaian.SekolahNama = k.Sekolah.Nama
+	}
+	if !k.Luar {
+		r.Penilaian.ID, r.Penilaian.Nomor = k.ID.String(), k.Nomor
+		r.Penilaian.NilaiAkhir, r.Penilaian.Predikat = k.NilaiAkhir, k.Predikat
 	}
 	return r
 }

@@ -371,11 +371,7 @@ func (s *disiplinService) Lengkapi(ctx context.Context, actor entities.User, id 
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	detail, err := s.repo.GetDetail(ctx, actor, id)
-	if err != nil {
-		return dto.DisiplinResponse{}, err
-	}
-	return dto.FromEntity(detail, dto.Tampilan{Internal: false, Detail: true}, nil), nil
+	return s.Detail(ctx, actor, id) // tetap terkunci; layar membukanya lagi dengan PIN
 }
 
 func (s *disiplinService) Pemeriksaan(ctx context.Context, actor entities.User, id string, req dto.PemeriksaanRequest) (dto.DisiplinResponse, error) {
@@ -432,7 +428,7 @@ func (s *disiplinService) Rekomendasi(ctx context.Context, actor entities.User, 
 		}
 		for jenis, label := range map[string]string{
 			entities.DisiplinBerkasBAP:              "BAP bertanda tangan",
-			entities.DisiplinBerkasTanggapanPegawai: "tanggapan tertulis pegawai",
+			entities.DisiplinBerkasTanggapanPegawai: "tanggapan tertulis pegawai atau berita acara penolakannya",
 		} {
 			n, err := s.repo.JumlahBerkas(ctx, tx, d.ID, jenis)
 			if err != nil {
@@ -637,11 +633,7 @@ func (s *disiplinService) LaporanPelaksanaan(ctx context.Context, actor entities
 	if err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	detail, err := s.repo.GetDetail(ctx, actor, id)
-	if err != nil {
-		return dto.DisiplinResponse{}, err
-	}
-	return dto.FromEntity(detail, dto.Tampilan{Internal: false, Detail: true}, nil), nil
+	return s.Detail(ctx, actor, id) // tetap terkunci; layar membukanya lagi dengan PIN
 }
 
 func (s *disiplinService) Tutup(ctx context.Context, actor entities.User, id string, req dto.TutupRequest) (dto.DisiplinResponse, error) {
@@ -652,7 +644,7 @@ func (s *disiplinService) Tutup(ctx context.Context, actor entities.User, id str
 		}
 		var kurang []string
 		for jenis, label := range map[string]string{
-			entities.DisiplinBerkasBuktiPenyampaian:   "bukti penyampaian keputusan",
+			entities.DisiplinBerkasBuktiPenyampaian:   "bukti penyampaian keputusan atau berita acara penolakannya",
 			entities.DisiplinBerkasLaporanPelaksanaan: "laporan pelaksanaan dari sekolah",
 		} {
 			n, err := s.repo.JumlahBerkas(ctx, tx, d.ID, jenis)
@@ -707,7 +699,7 @@ func (s *disiplinService) Detail(ctx context.Context, actor entities.User, id st
 
 func (s *disiplinService) Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.DisiplinResponse, int64, error) {
 	if !internal(actor) {
-		f.Status = nil
+		f.Status, f.HanyaNomor = nil, true
 	}
 	items, total, err := s.repo.List(ctx, actor, f)
 	if err != nil {

@@ -26,7 +26,7 @@ func NewAuthController(as service.AuthService) AuthController {
 func (c *authController) Login(ctx *gin.Context) {
 	var req dto.LoginRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "gagal masuk", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "gagal masuk", utils.ErrValidasi(err))
 		return
 	}
 	ua := ctx.Request.UserAgent()
@@ -44,7 +44,7 @@ func (c *authController) Login(ctx *gin.Context) {
 func (c *authController) RefreshToken(ctx *gin.Context) {
 	var req dto.RefreshTokenRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "gagal memperbarui token", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "gagal memperbarui token", utils.ErrValidasi(err))
 		return
 	}
 	res, err := c.authService.RefreshToken(ctx.Request.Context(), req)

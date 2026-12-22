@@ -925,9 +925,8 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [berkas]
               properties:
-                berkas: { type: string, format: binary }
+                berkas: { type: string, format: binary, description: Wajib kecuali berkas digital sebelumnya sudah lolos periksa }
                 alasan: { type: string, description: Opsional, mengganti alasan lama }
       responses:
         "200":
@@ -1027,6 +1026,68 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/cuti/{id}/batalkan:
+    post:
+      tags: [Cuti]
+      summary: Batalkan pengajuan (operator)
+      description: Status menjadi `dibatalkan` dan jatah cuti kembali. 409 bila status sudah tidak bisa dibatalkan.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Cuti" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/cuti/{id}/kembalikan:
+    post:
+      tags: [Cuti]
+      summary: Kembalikan ke sekolah (staf Sudin)
+      description: Hanya saat status `menunggu_surat_fisik`. Status menjadi `perlu_perbaikan`.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [catatan]
+              properties:
+                catatan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Cuti" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/cuti/{id}/keputusan:
     post:
       tags: [Cuti]
@@ -1039,7 +1100,8 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [keputusan, nomor_surat_izin, tanggal_surat_izin, surat_izin]
+              description: Disetujui wajib nomor, tanggal, dan pindaian surat izin. Ditolak wajib catatan (alasan), surat opsional.
+              required: [keputusan]
               properties:
                 keputusan: { type: string, enum: [disetujui, ditolak] }
                 nomor_surat_izin: { type: string, example: 800.1.11.3/1287/SDP.I/XI/2026 }
@@ -1116,6 +1178,7 @@ paths:
               properties:
                 pendidik_id: { type: string, format: uuid }
                 jenis: { $ref: "#/components/schemas/PensiunJenis" }
+                status_nikah: { $ref: "#/components/schemas/PensiunStatusNikah" }
                 tmt_pensiun:
                   type: string
                   format: date
@@ -1126,7 +1189,7 @@ paths:
                   description: Harus `true` ("Saya sudah memeriksa isi setiap berkas")
                 berkas:
                   type: object
-                  description: Kode jenis berkas → id dokumen (14 entri)
+                  description: Kode jenis berkas → id dokumen, sesuai daftar persyaratan untuk `status_nikah`
                   additionalProperties: { type: string, format: uuid }
                   example: { sk_cpns: 5c2f6a8e-0000-0000-0000-000000000000, sk_pns: 6d3f6a8e-0000-0000-0000-000000000000 }
       responses:
@@ -1147,7 +1210,9 @@ paths:
   /api/pensiun/persyaratan:
     get:
       tags: [Pensiun]
-      summary: Daftar 14 berkas persyaratan pensiun (P2)
+      summary: Daftar berkas persyaratan pensiun menurut status nikah (P2)
+      parameters:
+        - { name: status_nikah, in: query, schema: { $ref: "#/components/schemas/PensiunStatusNikah" } }
       responses:
         "200":
           description: Kode, label, dan kelompok berkas, urut seperti di layar
@@ -1286,6 +1351,37 @@ paths:
                     properties:
                       data: { $ref: "#/components/schemas/PensiunPengajuan" }
         "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/pensiun/{id}/batalkan:
+    post:
+      tags: [Pensiun]
+      summary: Batalkan pengajuan (operator)
+      description: Hanya saat status `diajukan` atau `perlu_perbaikan`. Guru bisa diajukan lagi.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PensiunPengajuan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
@@ -1742,12 +1838,75 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/kenaikan-pangkat/{id}/batalkan:
+    post:
+      tags: [Kenaikan Pangkat]
+      summary: Batalkan usulan (operator)
+      description: Hanya saat status `diajukan` atau `perlu_perbaikan`. Guru bisa diusulkan lagi.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KenaikanPangkatPengajuan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/kenaikan-pangkat/{id}/tolak-bkd:
+    post:
+      tags: [Kenaikan Pangkat]
+      summary: Catat penolakan BKD (staf Sudin)
+      description: Hanya saat status `diusulkan_ke_bkd`. Status menjadi `ditolak_bkd` dan guru bisa diusulkan lagi.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KenaikanPangkatPengajuan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/kenaikan-pangkat/{id}/sk:
     post:
       tags: [Kenaikan Pangkat]
       summary: Unggah SK dan perbarui pangkat (K5)
       description: |
-        Hanya `staf_sudin`, saat status `diusulkan_ke_bkd`. Dalam satu transaksi: SK diarsipkan, `pangkat` dan
+        Hanya `staf_sudin`, saat status `diusulkan_ke_bkd`. Admin hanya boleh bila guru sudah pindah Sudin
+        (`pindah_sudin`). Dalam satu transaksi: SK diarsipkan, `pangkat` dan
         `golongan` pendidik di data induk diganti dengan usulan baru, status menjadi `selesai` (final), dan operator
         diberi tahu. 409 bila golongan di data induk sudah berubah dari golongan lama usulan (dan bukan golongan baru).
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -2356,7 +2515,7 @@ paths:
     put:
       tags: [Generator Surat]
       summary: Ubah isian surat (S3 > Ubah isian)
-      description: Hanya saat status `draf`. Jenis dan pendidik tidak bisa diganti. Nomor kosong = nomor tetap.
+      description: Hanya saat status `draf`. Jenis dan pendidik tidak bisa diganti. Nomor tidak dikirim = tetap; string kosong = nomor otomatis baru.
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody:
         required: true
@@ -3159,6 +3318,37 @@ paths:
                       data: { $ref: "#/components/schemas/DapodikTiket" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/dapodik/{id}/batalkan:
+    post:
+      tags: [Layanan Dapodik]
+      summary: Batalkan tiket (operator)
+      description: Hanya saat status `baru` atau `perlu_info_tambahan`. Status menjadi `dibatalkan`.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/DapodikTiket" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/dapodik/{id}/tinjau:
     post:
       tags: [Layanan Dapodik]
@@ -3439,6 +3629,37 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/kinerja-p3k/{id}/buka-kembali:
+    post:
+      tags: [Kinerja P3K PW]
+      summary: Buka kembali penilaian (staf Sudin)
+      description: Hanya saat status `menunggu_ttd`. Status kembali ke `draf`, dokumen sistem dilepas, dan operator mendapat notifikasi.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan]
+              properties:
+                alasan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaPenilaian" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/kinerja-p3k/{id}/final:
     post:
       tags: [Kinerja P3K PW]
@@ -3619,6 +3840,7 @@ paths:
         - $ref: "#/components/parameters/Id"
         - { name: versi, in: query, description: Default versi terkini, schema: { type: integer, minimum: 1 } }
         - { name: inline, in: query, schema: { type: string, enum: ["1"] } }
+        - { name: lampiran, in: query, description: "`1` = lampiran versi itu, bukan berkas utamanya", schema: { type: string, enum: ["1"] } }
       responses:
         "200":
           description: Isi berkas
@@ -3948,7 +4170,7 @@ components:
 
     StatusCuti:
       type: string
-      enum: [diajukan, perlu_perbaikan, menunggu_surat_fisik, diproses_sudin, disetujui, ditolak]
+      enum: [diajukan, perlu_perbaikan, menunggu_surat_fisik, diproses_sudin, disetujui, ditolak, dibatalkan]
 
     Dokumen:
       type: object
@@ -4019,7 +4241,7 @@ components:
     # fragmen: pensiun
     PensiunStatus:
       type: string
-      enum: [diajukan, perlu_perbaikan, terverifikasi, diusulkan_ke_bkd, selesai]
+      enum: [diajukan, perlu_perbaikan, terverifikasi, diusulkan_ke_bkd, selesai, dibatalkan]
 
     PensiunJenis:
       type: string
@@ -4097,6 +4319,11 @@ components:
           items: { type: string }
           example: []
 
+    PensiunStatusNikah:
+      type: string
+      description: Menentukan berkas wajib. Kosong dianggap `menikah`.
+      enum: [menikah, belum_menikah, cerai, pasangan_meninggal]
+
     PensiunPengajuan:
       type: object
       properties:
@@ -4104,6 +4331,8 @@ components:
         nomor: { type: string, example: PEN-2026-0031 }
         status: { $ref: "#/components/schemas/PensiunStatus" }
         jenis: { $ref: "#/components/schemas/PensiunJenis" }
+        status_nikah: { $ref: "#/components/schemas/PensiunStatusNikah" }
+        jumlah_berkas_wajib: { type: integer, example: 13 }
         tmt_pensiun: { type: string, format: date, example: "2027-04-01" }
         masa_kerja: { $ref: "#/components/schemas/PensiunMasaKerja" }
         pendidik: { $ref: "#/components/schemas/PensiunPendidik" }
@@ -4147,7 +4376,7 @@ components:
     # fragmen: kenaikan_pangkat
     KenaikanPangkatStatus:
       type: string
-      enum: [diajukan, perlu_perbaikan, terverifikasi, diusulkan_ke_bkd, selesai]
+      enum: [diajukan, perlu_perbaikan, terverifikasi, diusulkan_ke_bkd, selesai, ditolak_bkd, dibatalkan]
 
     KenaikanPangkatJenisBerkas:
       type: object
@@ -4794,7 +5023,7 @@ components:
 
     DapodikStatus:
       type: string
-      enum: [baru, perlu_info_tambahan, selesai]
+      enum: [baru, perlu_info_tambahan, selesai, dibatalkan]
 
     DapodikTiket:
       type: object

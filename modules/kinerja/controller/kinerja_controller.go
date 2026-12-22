@@ -8,6 +8,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kinerja/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kinerja/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -23,6 +24,7 @@ type KinerjaController interface {
 	UbahNilai(ctx *gin.Context)
 	BuatDokumen(ctx *gin.Context)
 	Finalkan(ctx *gin.Context)
+	BukaKembali(ctx *gin.Context)
 }
 
 type kinerjaController struct {
@@ -35,7 +37,7 @@ func NewKinerjaController(s service.KinerjaService) KinerjaController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -80,7 +82,7 @@ func (c *kinerjaController) Daftar(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")
@@ -119,7 +121,7 @@ func (c *kinerjaController) Pegawai(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	items, total, err := c.service.Pegawai(ctx.Request.Context(), middlewares.Actor(ctx),
 		ctx.Query("sekolah_id"), p.Search, tahun, semester, p.GetOffset(), p.GetLimit())
 	if err != nil {
@@ -171,4 +173,17 @@ func (c *kinerjaController) Finalkan(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("dokumen kinerja ditetapkan Final", res))
+}
+
+func (c *kinerjaController) BukaKembali(ctx *gin.Context) {
+	var req dto.BukaKembaliRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.BukaKembali(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal membuka kembali penilaian", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("penilaian dibuka kembali", res))
 }

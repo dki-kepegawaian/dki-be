@@ -132,6 +132,7 @@ func (r *cutiRepository) Ringkasan(ctx context.Context, actor entities.User) (ma
 		entities.CutiStatusDiajukan: 0, entities.CutiStatusPerluPerbaikan: 0,
 		entities.CutiStatusMenungguSuratFisik: 0, entities.CutiStatusDiprosesSudin: 0,
 		entities.CutiStatusDisetujui: 0, entities.CutiStatusDitolak: 0,
+		entities.CutiStatusDibatalkan: 0,
 	}
 	for _, row := range rows {
 		out[row.Status] = row.Jumlah
@@ -158,7 +159,7 @@ func (r *cutiRepository) HariTahunanTerpakai(ctx context.Context, tx *gorm.DB, p
 	var n int
 	err := r.tx(tx).WithContext(ctx).Model(&entities.Cuti{}).
 		Select("COALESCE(SUM(hari_kerja), 0)").
-		Where("pendidik_id = ? AND jenis = ? AND status <> ?", pendidikID, entities.CutiJenisTahunan, entities.CutiStatusDitolak).
+		Where("pendidik_id = ? AND jenis = ? AND status NOT IN ?", pendidikID, entities.CutiJenisTahunan, entities.CutiStatusGugur).
 		Where("EXTRACT(YEAR FROM tanggal_mulai) = ?", tahun).
 		Scan(&n).Error
 	return n, err
@@ -167,7 +168,7 @@ func (r *cutiRepository) HariTahunanTerpakai(ctx context.Context, tx *gorm.DB, p
 func (r *cutiRepository) AdaTumpangTindih(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID, mulai, selesai time.Time) (bool, error) {
 	var n int64
 	err := r.tx(tx).WithContext(ctx).Model(&entities.Cuti{}).
-		Where("pendidik_id = ? AND status <> ?", pendidikID, entities.CutiStatusDitolak).
+		Where("pendidik_id = ? AND status NOT IN ?", pendidikID, entities.CutiStatusGugur).
 		Where("tanggal_mulai <= ? AND tanggal_selesai >= ?", selesai, mulai).
 		Count(&n).Error
 	return n > 0, err

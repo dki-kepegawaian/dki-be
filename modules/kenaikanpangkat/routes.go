@@ -19,6 +19,8 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	operator := middlewares.Authorize(db, constants.ENUM_ROLE_OPERATOR_SEKOLAH)
 	staf := middlewares.Authorize(db, constants.ENUM_ROLE_STAF_SUDIN)
 
+	stafAdmin := middlewares.Authorize(db, constants.ENUM_ROLE_STAF_SUDIN, constants.ENUM_ROLE_ADMIN)
+
 	r := server.Group("/api/kenaikan-pangkat", middlewares.Authenticate(jwt))
 	r.GET("", semua, c.Daftar)
 	r.GET("/ringkasan", semua, c.Ringkasan)
@@ -30,8 +32,10 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r.POST("/berkas", operator, c.UnggahBerkas)
 	r.POST("", operator, c.Ajukan)
 	r.POST("/:id/perbaikan", operator, c.Perbaiki)
+	r.POST("/:id/batalkan", operator, c.Batalkan)
 
 	r.POST("/:id/verifikasi", staf, c.Verifikasi)
 	r.POST("/kirim-bkd", staf, c.KirimBKD)
-	r.POST("/:id/sk", staf, c.UnggahSK)
+	r.POST("/:id/tolak-bkd", staf, c.TolakBKD)
+	r.POST("/:id/sk", stafAdmin, c.UnggahSK) // admin hanya untuk guru yang sudah pindah Sudin
 }

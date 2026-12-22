@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"encoding/json"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"time"
@@ -18,7 +19,7 @@ type Pendidik struct {
 	SekolahID         uuid.UUID `gorm:"type:uuid;not null;index" json:"sekolah_id"`
 	Nama              string    `gorm:"type:varchar(150);not null" json:"nama"`
 	NIP               *string   `gorm:"column:nip;type:varchar(18);uniqueIndex" json:"nip"`
-	NIK               string    `gorm:"column:nik;type:varchar(16)" json:"nik"`
+	NIK               NIK       `gorm:"column:nik;type:varchar(16)" json:"nik"`
 	NUPTK             string    `gorm:"column:nuptk;type:varchar(16)" json:"nuptk"`
 	NRK               string    `gorm:"column:nrk;type:varchar(20)" json:"nrk"`
 	NIKKI             string    `gorm:"column:nikki;type:varchar(30)" json:"nikki"`
@@ -42,6 +43,18 @@ type Pendidik struct {
 	Sekolah *Sekolah `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"sekolah,omitempty"`
 
 	Timestamp
+}
+
+// NIK selalu disamarkan di JSON ("3173 05•• •••• 0008"). Nilai utuh hanya dikirim
+// secara eksplisit oleh modul pendidik kepada staf Sudin dan admin.
+type NIK string
+
+func (n NIK) MarshalJSON() ([]byte, error) {
+	s := string(n)
+	if len(s) == 16 {
+		s = s[:4] + " " + s[4:6] + "•• •••• " + s[12:]
+	}
+	return json.Marshal(s)
 }
 
 func (Pendidik) TableName() string { return "pendidik" }

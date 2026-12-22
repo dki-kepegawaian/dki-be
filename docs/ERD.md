@@ -132,7 +132,7 @@ erDiagram
         text alasan
         bool disetujui_kepsek
         uuid berkas_permohonan_id FK
-        varchar status "diajukan, perlu_perbaikan, menunggu_surat_fisik, diproses_sudin, disetujui, ditolak"
+        varchar status "diajukan, perlu_perbaikan, menunggu_surat_fisik, diproses_sudin, disetujui, ditolak, dibatalkan"
         bool berkas_lengkap "hasil periksa C3"
         bool berkas_terbaca "hasil periksa C3"
         text catatan_perbaikan
@@ -172,8 +172,13 @@ stateDiagram-v2
     menunggu_surat_fisik --> diproses_sudin: Surat fisik + nota dinas diterima (C4)
     diproses_sudin --> disetujui: Catat keputusan (C5)
     diproses_sudin --> ditolak: Catat keputusan (C5)
+    menunggu_surat_fisik --> perlu_perbaikan: Sudin kembalikan, nota dinas kurang
+    diajukan --> dibatalkan: Operator batalkan
+    perlu_perbaikan --> dibatalkan: Operator batalkan
+    menunggu_surat_fisik --> dibatalkan: Operator batalkan
     disetujui --> [*]
     ditolak --> [*]
+    dibatalkan --> [*]
 ```
 
 ## Catatan desain
@@ -210,6 +215,7 @@ erDiagram
         uuid sekolah_id FK
         uuid diajukan_oleh FK
         varchar jenis "batas_usia | atas_permintaan_sendiri"
+        varchar status_nikah "menikah | belum_menikah | cerai | pasangan_meninggal; menentukan berkas wajib"
         date tmt_pensiun
         varchar status
         uuid diverifikasi_oleh
@@ -249,13 +255,16 @@ erDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> diajukan: operator ajukan (14 berkas)
+    [*] --> diajukan: operator ajukan (13 atau 14 berkas menurut status nikah)
     diajukan --> perlu_perbaikan: Sudin verifikasi, ada berkas tidak valid
     perlu_perbaikan --> diajukan: operator unggah ulang berkas yang ditolak
     diajukan --> terverifikasi: Sudin verifikasi, semua valid
     terverifikasi --> diusulkan_ke_bkd: Sudin catat pengiriman ke BKD
     diusulkan_ke_bkd --> selesai: Sudin unggah SK
+    diajukan --> dibatalkan: operator batalkan
+    perlu_perbaikan --> dibatalkan: operator batalkan
     selesai --> [*]
+    dibatalkan --> [*]
 ```
 
 Catatan desain:
@@ -337,7 +346,12 @@ stateDiagram-v2
     diajukan --> terverifikasi: Sudin verifikasi, semua valid
     terverifikasi --> diusulkan_ke_bkd: Sudin catat pengiriman (batch)
     diusulkan_ke_bkd --> selesai: Sudin unggah SK, pangkat pendidik diperbarui
+    diusulkan_ke_bkd --> ditolak_bkd: Sudin catat penolakan BKD
+    diajukan --> dibatalkan: operator batalkan
+    perlu_perbaikan --> dibatalkan: operator batalkan
     selesai --> [*]
+    ditolak_bkd --> [*]
+    dibatalkan --> [*]
 ```
 
 Catatan desain:
@@ -690,7 +704,10 @@ stateDiagram-v2
     baru --> perlu_info_tambahan: Sudin minta info tambahan (DP4)
     perlu_info_tambahan --> baru: Operator lengkapi info (DP5)
     baru --> selesai: Sudin proses di aplikasi Dapodik (di luar sistem) + catatan (DP4)
+    baru --> dibatalkan: Operator batalkan
+    perlu_info_tambahan --> dibatalkan: Operator batalkan
     selesai --> [*]
+    dibatalkan --> [*]
 ```
 
 ### Catatan desain
@@ -763,6 +780,7 @@ stateDiagram-v2
     draf --> draf: Simpan draf (ubah nilai)
     draf --> menunggu_ttd: Buat dokumen penilaian PDF, 7 parameter terisi (KP2–KP3)
     menunggu_ttd --> final: Staf Sudin unggah hasil pindai bertanda tangan (KP4)
+    menunggu_ttd --> draf: Staf Sudin buka kembali (alasan wajib)
     final --> [*]
 ```
 

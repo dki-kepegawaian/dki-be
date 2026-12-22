@@ -8,6 +8,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pensiun/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pensiun/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -23,6 +24,7 @@ type PensiunController interface {
 	Ringkasan(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Perbaiki(ctx *gin.Context)
+	Batalkan(ctx *gin.Context)
 	Verifikasi(ctx *gin.Context)
 	KirimBKD(ctx *gin.Context)
 	UnggahSK(ctx *gin.Context)
@@ -38,14 +40,14 @@ func NewPensiunController(s service.PensiunService) PensiunController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
 }
 
 func (c *pensiunController) Persyaratan(ctx *gin.Context) {
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berkas persyaratan pensiun", entities.PensiunBerkasWajib))
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berkas persyaratan pensiun", entities.PensiunBerkasUntuk(ctx.Query("status_nikah"))))
 }
 
 func (c *pensiunController) Perkiraan(ctx *gin.Context) {
@@ -84,7 +86,7 @@ func (c *pensiunController) Ajukan(ctx *gin.Context) {
 }
 
 func (c *pensiunController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")
@@ -132,6 +134,19 @@ func (c *pensiunController) Perbaiki(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("perbaikan berkas terkirim", res))
+}
+
+func (c *pensiunController) Batalkan(ctx *gin.Context) {
+	var req dto.BatalkanRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal membatalkan pengajuan pensiun", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengajuan pensiun dibatalkan", res))
 }
 
 func (c *pensiunController) Verifikasi(ctx *gin.Context) {

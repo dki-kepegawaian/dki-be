@@ -140,8 +140,10 @@ type (
 		SekolahID string
 		Tahun     int
 		Search    string
-		Offset    int
-		Limit     int
+		// HanyaNomor: Search tidak mencocokkan nama atau NIP (daftar terkunci milik sekolah).
+		HanyaNomor bool
+		Offset     int
+		Limit      int
 	}
 )
 

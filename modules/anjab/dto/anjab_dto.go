@@ -59,8 +59,9 @@ type (
 		JPRiil     int    `json:"jp_riil" binding:"min=0,max=60"`
 	}
 	// GuruUbahRequest: operator hanya mengubah kondisi riil; mapel SK mengikuti SK (lewat Sudin).
+	// Mapel riil kosong berarti sama dengan mapel SK.
 	GuruUbahRequest struct {
-		MapelRiil string `json:"mapel_riil" binding:"required,max=100"`
+		MapelRiil string `json:"mapel_riil" binding:"max=100"`
 		JPRiil    int    `json:"jp_riil" binding:"min=0,max=60"`
 	}
 

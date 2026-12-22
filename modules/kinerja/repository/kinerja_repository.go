@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kinerja/dto"
@@ -26,7 +27,9 @@ type KinerjaRepository interface {
 	GetPendidikForUpdate(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Pendidik, error)
 	AdaPenilaian(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID, tahun, semester int) (bool, error)
 	// Pegawai mengembalikan pendidik PPPK_PW dalam scope beserta penilaiannya pada periode tersebut.
-	Pegawai(ctx context.Context, actor entities.User, sekolahID, search string, tahun, semester, offset, limit int) ([]entities.Pendidik, map[uuid.UUID]entities.KinerjaPenilaian, int64, error)
+	// Pegawai yang sudah pindah tetap tampil di sekolah penilainya supaya penilaian itu bisa
+	// diselesaikan, dan di sekolah barunya penilaian itu ditandai Luar.
+	Pegawai(ctx context.Context, actor entities.User, sekolahID, search string, tahun, semester, offset, limit int) ([]entities.Pendidik, map[uuid.UUID]dto.PenilaianPegawai, int64, error)
 	StafSudinSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 	OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 }
@@ -161,9 +164,14 @@ func (r *kinerjaRepository) AdaPenilaian(ctx context.Context, tx *gorm.DB, pendi
 	return n > 0, err
 }
 
-func (r *kinerjaRepository) Pegawai(ctx context.Context, actor entities.User, sekolahID, search string, tahun, semester, offset, limit int) ([]entities.Pendidik, map[uuid.UUID]entities.KinerjaPenilaian, int64, error) {
+func (r *kinerjaRepository) Pegawai(ctx context.Context, actor entities.User, sekolahID, search string, tahun, semester, offset, limit int) ([]entities.Pendidik, map[uuid.UUID]dto.PenilaianPegawai, int64, error) {
+	terdaftar := r.db.Model(&entities.Pendidik{}).Select("pendidik.id").
+		Scopes(akses.Scope(actor, "pendidik.sekolah_id"))
+	dinilai := r.db.Model(&entities.KinerjaPenilaian{}).Select("kinerja_penilaian.pendidik_id").
+		Scopes(akses.Scope(actor, "kinerja_penilaian.sekolah_id")).
+		Where("kinerja_penilaian.tahun = ? AND kinerja_penilaian.semester = ?", tahun, semester)
 	q := r.db.WithContext(ctx).Model(&entities.Pendidik{}).
-		Scopes(akses.Scope(actor, "pendidik.sekolah_id")).
+		Where("(pendidik.id IN (?) OR pendidik.id IN (?))", terdaftar, dinilai).
 		Where("pendidik.status_kepegawaian = ?", entities.StatusKepegawaianPPPKPW)
 	if sekolahID != "" {
 		if _, err := uuid.Parse(sekolahID); err != nil {
@@ -182,7 +190,7 @@ func (r *kinerjaRepository) Pegawai(ctx context.Context, actor entities.User, se
 	if err := q.Preload("Sekolah").Order("pendidik.nama ASC").Offset(offset).Limit(limit).Find(&items).Error; err != nil {
 		return nil, nil, 0, err
 	}
-	out := map[uuid.UUID]entities.KinerjaPenilaian{}
+	out := map[uuid.UUID]dto.PenilaianPegawai{}
 	if len(items) == 0 {
 		return items, out, total, nil
 	}
@@ -191,14 +199,22 @@ func (r *kinerjaRepository) Pegawai(ctx context.Context, actor entities.User, se
 		ids = append(ids, p.ID)
 	}
 	var nilai []entities.KinerjaPenilaian
-	err := r.db.WithContext(ctx).
-		Scopes(akses.Scope(actor, "kinerja_penilaian.sekolah_id")).
-		Where("pendidik_id IN ? AND tahun = ? AND semester = ?", ids, tahun, semester).
-		Find(&nilai).Error
-	for _, k := range nilai {
-		out[k.PendidikID] = k
+	periode := func() *gorm.DB {
+		return r.db.WithContext(ctx).Model(&entities.KinerjaPenilaian{}).
+			Where("pendidik_id IN ? AND tahun = ? AND semester = ?", ids, tahun, semester)
 	}
-	return items, out, total, err
+	if err := periode().Preload("Sekolah").Find(&nilai).Error; err != nil {
+		return nil, nil, 0, err
+	}
+	var boleh []uuid.UUID
+	if err := periode().Scopes(akses.Scope(actor, "kinerja_penilaian.sekolah_id")).
+		Pluck("kinerja_penilaian.id", &boleh).Error; err != nil {
+		return nil, nil, 0, err
+	}
+	for _, k := range nilai {
+		out[k.PendidikID] = dto.PenilaianPegawai{KinerjaPenilaian: k, Luar: !slices.Contains(boleh, k.ID)}
+	}
+	return items, out, total, nil
 }
 
 func (r *kinerjaRepository) StafSudinSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error) {

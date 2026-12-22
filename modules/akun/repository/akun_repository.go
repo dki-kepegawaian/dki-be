@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/akun/dto"
@@ -51,7 +52,7 @@ func scope(actor entities.User) func(*gorm.DB) *gorm.DB {
 func (r *akunRepository) List(ctx context.Context, actor entities.User, f dto.Filter) ([]entities.User, int64, error) {
 	q := r.db.WithContext(ctx).Model(&entities.User{}).Scopes(scope(actor))
 	if f.Search != "" {
-		q = q.Where("(users.name ILIKE ? OR users.email ILIKE ?)", "%"+f.Search+"%", "%"+f.Search+"%")
+		q = q.Where("(users.name ILIKE ? OR users.email ILIKE ? OR users.nip LIKE ?)", "%"+f.Search+"%", "%"+f.Search+"%", strings.ReplaceAll(f.Search, " ", "")+"%")
 	}
 	if f.Role != "" {
 		q = q.Where("users.role = ?", f.Role)

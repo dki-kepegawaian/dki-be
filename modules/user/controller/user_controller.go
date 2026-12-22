@@ -37,7 +37,7 @@ func (c *userController) Me(ctx *gin.Context) {
 func (c *userController) GantiPassword(ctx *gin.Context) {
 	var req dto.GantiPasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	if err := c.userService.GantiPassword(ctx.Request.Context(), middlewares.Actor(ctx).ID.String(), req); err != nil {
@@ -59,7 +59,7 @@ func (c *userController) RiwayatMasuk(ctx *gin.Context) {
 func (c *userController) KeluarSesiLain(ctx *gin.Context) {
 	var req dto.KeluarSesiLainRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	if err := c.userService.KeluarSesiLain(ctx.Request.Context(), middlewares.Actor(ctx).ID.String(), req); err != nil {

@@ -26,6 +26,11 @@ type (
 		Lampiran []*multipart.FileHeader `form:"lampiran" binding:"max=5"`
 	}
 
+	// BatalkanRequest dikirim operator untuk menarik tiket yang belum selesai ditinjau.
+	BatalkanRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
+	}
+
 	// TinjauRequest adalah keputusan staf Sudin (DP4).
 	TinjauRequest struct {
 		Keputusan string `json:"keputusan" binding:"required,oneof=selesai perlu_info_tambahan"`
@@ -115,12 +120,26 @@ func dokumen(d *entities.Dokumen) *DokumenRingkas {
 	}
 }
 
-func FromEntity(t entities.DapodikTiket) TiketResponse {
-	hariIni := time.Now().Format(tglFormat)
+var wib = time.FixedZone("WIB", 7*3600)
+
+// HariIni adalah waktu sekarang menurut WIB, supaya tenggat tidak bergeser pukul 00.00-06.59.
+func HariIni() time.Time { return time.Now().In(wib) }
+
+// samarNIK: 3173050101900008 -> "3173 05•• •••• 0008".
+func samarNIK(nik string) string {
+	if len(nik) != 16 {
+		return "••••"
+	}
+	return nik[:4] + " " + nik[4:6] + "•• •••• " + nik[12:]
+}
+
+// FromEntity memetakan tiket ke respons. NIK operator baru hanya dikirim utuh bila nikUtuh
+// (staf Sudin dan admin, yang memprosesnya di aplikasi Dapodik).
+func FromEntity(t entities.DapodikTiket, nikUtuh bool) TiketResponse {
 	r := TiketResponse{
 		ID: t.ID.String(), Nomor: t.Nomor, Jenis: t.Jenis, Status: t.Status,
-		Isian: t.Isian, Uraian: t.Uraian, Tenggat: t.Tenggat.Format(tglFormat),
-		Terlambat:           t.Status != entities.DapodikStatusSelesai && t.Tenggat.Format(tglFormat) < hariIni,
+		Isian: map[string]string{}, Uraian: t.Uraian, Tenggat: t.Tenggat.Format(tglFormat),
+		Terlambat:           !entities.DapodikStatusFinal(t.Status) && t.Tenggat.Format(tglFormat) < HariIni().Format(tglFormat),
 		PermintaanInfo:      t.PermintaanInfo,
 		BalasanInfo:         t.BalasanInfo,
 		CatatanPenyelesaian: t.CatatanPenyelesaian,
@@ -128,8 +147,11 @@ func FromEntity(t entities.DapodikTiket) TiketResponse {
 		CreatedAt:           t.CreatedAt,
 		UpdatedAt:           t.UpdatedAt,
 	}
-	if r.Isian == nil {
-		r.Isian = map[string]string{}
+	for k, v := range t.Isian {
+		if k == "nik_operator_baru" && !nikUtuh {
+			v = samarNIK(v)
+		}
+		r.Isian[k] = v
 	}
 	if t.Pengaju != nil {
 		r.PengajuNama = t.Pengaju.Name

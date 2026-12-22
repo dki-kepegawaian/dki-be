@@ -23,11 +23,12 @@ type (
 
 	// UbahRequest mengubah isian surat yang masih draf (S3 > Ubah isian).
 	// Jenis dan pendidik tidak bisa diganti; buat draf baru bila salah pilih.
+	// Nomor: tidak dikirim = tetap, string kosong = nomor otomatis baru.
 	UbahRequest struct {
-		Perihal      string `json:"perihal" binding:"required,max=300"`
-		TanggalSurat string `json:"tanggal_surat" binding:"required,datetime=2006-01-02"`
-		Nomor        string `json:"nomor" binding:"omitempty,max=50"`
-		Keterangan   string `json:"keterangan" binding:"max=2000"`
+		Perihal      string  `json:"perihal" binding:"required,max=300"`
+		TanggalSurat string  `json:"tanggal_surat" binding:"required,datetime=2006-01-02"`
+		Nomor        *string `json:"nomor" binding:"omitempty,max=50"`
+		Keterangan   string  `json:"keterangan" binding:"max=2000"`
 	}
 
 	// FinalRequest dikirim sebagai multipart/form-data (S4 > Unggah & tetapkan Final).

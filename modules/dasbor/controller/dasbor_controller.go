@@ -6,6 +6,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dasbor/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -29,7 +30,7 @@ func NewDasborController(s service.DasborService) DasborController {
 }
 
 func (c *dasborController) Tugas(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	res, err := c.service.Tugas(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Query("kategori"), ctx.Query("modul"), p.GetOffset(), p.GetLimit())
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengambil tugas", err)
@@ -65,7 +66,7 @@ func (c *dasborController) KirimPengingat(ctx *gin.Context) {
 }
 
 func (c *dasborController) PengajuanCSV(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	modul, ok := modulDipilih(ctx)
 	if !ok {
 		return
@@ -80,7 +81,7 @@ func (c *dasborController) PengajuanCSV(ctx *gin.Context) {
 }
 
 func (c *dasborController) Pengajuan(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	modul, ok := modulDipilih(ctx)
 	if !ok {
 		return

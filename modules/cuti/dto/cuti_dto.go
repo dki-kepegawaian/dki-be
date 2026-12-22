@@ -22,9 +22,11 @@ type (
 	}
 
 	// PerbaikiRequest dikirim operator saat status perlu_perbaikan (C6 > Perbaiki).
+	// Berkas boleh kosong bila berkas digitalnya sudah dinyatakan lengkap dan terbaca
+	// (dikembalikan karena surat fisik).
 	PerbaikiRequest struct {
 		Alasan string                `form:"alasan" binding:"omitempty,max=1000"`
-		Berkas *multipart.FileHeader `form:"berkas" binding:"required"`
+		Berkas *multipart.FileHeader `form:"berkas"`
 	}
 
 	// PeriksaRequest adalah hasil pemeriksaan berkas digital oleh Sudin (C3).
@@ -34,9 +36,19 @@ type (
 		Catatan       string `json:"catatan" binding:"max=1000"`
 	}
 
+	// KembalikanRequest mengembalikan pengajuan yang surat fisiknya bermasalah ke sekolah.
+	KembalikanRequest struct {
+		Catatan string `json:"catatan" binding:"required,max=1000"`
+	}
+
+	// BatalkanRequest dikirim operator untuk menarik pengajuan sebelum diproses Sudin.
+	BatalkanRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
+	}
+
 	// TerimaSuratFisikRequest menandai beberapa pengajuan sekaligus (C4).
 	TerimaSuratFisikRequest struct {
-		CutiIDs         []string `json:"cuti_ids" binding:"required,min=1,max=100,dive,uuid"`
+		CutiIDs         []string `json:"cuti_ids" binding:"required,min=1,max=1000,dive,uuid"`
 		TanggalDiterima string   `json:"tanggal_diterima" binding:"required,datetime=2006-01-02"`
 		PenerimaID      string   `json:"penerima_id" binding:"omitempty,uuid"`
 		NotaDinasAda    *bool    `json:"nota_dinas_ada" binding:"required"`
@@ -46,10 +58,10 @@ type (
 	// KeputusanRequest dikirim sebagai multipart/form-data (C5).
 	KeputusanRequest struct {
 		Keputusan        string                `form:"keputusan" binding:"required,oneof=disetujui ditolak"`
-		NomorSuratIzin   string                `form:"nomor_surat_izin" binding:"required,max=100"`
-		TanggalSuratIzin string                `form:"tanggal_surat_izin" binding:"required,datetime=2006-01-02"`
+		NomorSuratIzin   string                `form:"nomor_surat_izin" binding:"max=100"`
+		TanggalSuratIzin string                `form:"tanggal_surat_izin" binding:"omitempty,datetime=2006-01-02"`
 		Catatan          string                `form:"catatan" binding:"max=1000"`
-		SuratIzin        *multipart.FileHeader `form:"surat_izin" binding:"required"`
+		SuratIzin        *multipart.FileHeader `form:"surat_izin"`
 	}
 
 	Filter struct {

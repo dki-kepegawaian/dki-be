@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/akun/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/akun/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -29,7 +30,7 @@ func NewAkunController(s service.AkunService) AkunController {
 }
 
 func (c *akunController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	f := dto.Filter{
 		Search: p.Search, Role: ctx.Query("role"), SekolahID: ctx.Query("sekolah_id"),
 		Offset: p.GetOffset(), Limit: p.GetLimit(),
@@ -62,7 +63,7 @@ func (c *akunController) Detail(ctx *gin.Context) {
 func (c *akunController) Tambah(ctx *gin.Context) {
 	var req dto.TambahRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data akun tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data akun tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	res, err := c.service.Tambah(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -76,7 +77,7 @@ func (c *akunController) Tambah(ctx *gin.Context) {
 func (c *akunController) Ubah(ctx *gin.Context) {
 	var req dto.UbahRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data akun tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data akun tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	res, err := c.service.Ubah(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -90,7 +91,7 @@ func (c *akunController) Ubah(ctx *gin.Context) {
 func (c *akunController) ResetPassword(ctx *gin.Context) {
 	var req dto.ResetPasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return
 	}
 	if err := c.service.ResetPassword(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req); err != nil {

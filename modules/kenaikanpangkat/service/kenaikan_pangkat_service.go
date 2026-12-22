@@ -15,6 +15,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kenaikanpangkat/repository"
 	notifikasiService "github.com/Caknoooo/go-gin-clean-starter/modules/notifikasi/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/persyaratan"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
@@ -26,6 +27,19 @@ const tglFormat = "2006-01-02"
 
 var daftarBerkas = entities.KPBerkasWajib
 
+var errAdminSK = utils.ErrForbidden("peran Anda tidak diizinkan untuk aksi ini")
+
+var wib = time.FixedZone("WIB", 7*3600)
+
+// tanggalWIB adalah tanggal kalender WIB dari t, sebagai tengah malam UTC supaya sebanding
+// dengan tanggal hasil time.Parse.
+func tanggalWIB(t time.Time) time.Time {
+	t = t.In(wib)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func hariIni() time.Time { return tanggalWIB(time.Now()) }
+
 type KenaikanPangkatService interface {
 	UnggahBerkas(ctx context.Context, actor entities.User, req dto.UnggahBerkasRequest) (*persyaratan.DokumenRingkas, error)
 	Perkiraan(ctx context.Context, actor entities.User, pendidikID string) (dto.PerkiraanResponse, error)
@@ -33,8 +47,11 @@ type KenaikanPangkatService interface {
 	MemenuhiSyarat(ctx context.Context, actor entities.User) ([]dto.MemenuhiSyaratResponse, error)
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.KenaikanPangkatResponse, error)
 	Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.KenaikanPangkatResponse, error)
+	Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.KenaikanPangkatResponse, error)
 	Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.KenaikanPangkatResponse, error)
 	KirimBKD(ctx context.Context, actor entities.User, req dto.KirimBKDRequest) (dto.KirimBKDResponse, error)
+	TolakBKD(ctx context.Context, actor entities.User, id string, req dto.TolakBKDRequest) (dto.KenaikanPangkatResponse, error)
+	BolehCatatSK(ctx context.Context, actor entities.User, id string) error
 	UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.KenaikanPangkatResponse, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.KenaikanPangkatResponse, error)
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.KenaikanPangkatResponse, int64, error)
@@ -113,7 +130,7 @@ func masaKerja(tmt, sampai time.Time) dto.MasaKerja {
 }
 
 // usulan mengembalikan pangkat lama dan golongan/pangkat berikutnya, atau kendala.
-// Syarat 4 tahun di golongan hanya dicek bila tmt_golongan terisi di data induk.
+// tmt_golongan wajib terisi di data induk karena menentukan syarat 4 tahun di golongan.
 func usulan(p entities.Pendidik, periode time.Time) (pangkatLama, golBaru, pangkatBaru string, kendala []string) {
 	if p.StatusKepegawaian != entities.StatusKepegawaianPNS {
 		return "", "", "", []string{"kenaikan pangkat lewat BKD hanya untuk PNS"}
@@ -130,7 +147,9 @@ func usulan(p entities.Pendidik, periode time.Time) (pangkatLama, golBaru, pangk
 			lama = g.Pangkat
 		}
 		next := entities.PangkatPNS[i+1]
-		if p.TMTGolongan != nil && p.TMTGolongan.AddDate(tahunDiGolongan, 0, 0).After(periode) {
+		if p.TMTGolongan == nil {
+			kendala = []string{"TMT golongan belum diisi; minta Sudin melengkapinya di Data Pendidik"}
+		} else if p.TMTGolongan.AddDate(tahunDiGolongan, 0, 0).After(periode) {
 			m := masaKerja(*p.TMTGolongan, periode)
 			kendala = []string{fmt.Sprintf("masa kerja di golongan %s baru %d tahun %d bulan pada periode %s; minimal %d tahun",
 				p.Golongan, m.Tahun, m.Bulan, periode.Format("2006-01"), tahunDiGolongan)}
@@ -174,7 +193,7 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 	if err != nil {
 		return dto.PerkiraanResponse{}, err
 	}
-	periode := periodeBerikut(time.Now())
+	periode := periodeBerikut(hariIni())
 	lama, golBaru, pangkatBaru, kendala := usulan(p, periode)
 	if kendala == nil {
 		kendala = []string{}
@@ -198,7 +217,7 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 }
 
 func (s *kpService) MemenuhiSyarat(ctx context.Context, actor entities.User) ([]dto.MemenuhiSyaratResponse, error) {
-	periode := periodeBerikut(time.Now())
+	periode := periodeBerikut(hariIni())
 	rows, err := s.repo.CalonKP(ctx, actor, periode.AddDate(-tahunDiGolongan, 0, 0))
 	if err != nil {
 		return nil, err
@@ -239,7 +258,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 		if nomorLama != "" {
 			return utils.ErrConflict("pendidik masih punya pengajuan kenaikan pangkat " + nomorLama)
 		}
-		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(time.Now()))
+		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(hariIni()))
 		if len(kendala) > 0 {
 			return utils.ErrBadRequest(kendala[0])
 		}
@@ -255,7 +274,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 		}
 		k := entities.KenaikanPangkat{
 			Nomor: nomor, PendidikID: p.ID, SekolahID: p.SekolahID, DiajukanOleh: actor.ID,
-			Periode:     periodeBerikut(time.Now()),
+			Periode:     periodeBerikut(hariIni()),
 			PangkatLama: lama, GolonganLama: p.Golongan, PangkatBaru: pangkatBaru, GolonganBaru: golBaru,
 			Status: entities.KPStatusDiajukan,
 		}
@@ -324,6 +343,36 @@ func (s *kpService) Perbaiki(ctx context.Context, actor entities.User, id string
 	return s.Detail(ctx, actor, id)
 }
 
+// Batalkan menarik pengajuan oleh operator sebelum lolos verifikasi Sudin; pendidik bisa diajukan lagi.
+func (s *kpService) Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.KenaikanPangkatResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("alasan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if k.Status != entities.KPStatusDiajukan && k.Status != entities.KPStatusPerluPerbaikan {
+			return utils.ErrConflict("hanya pengajuan berstatus diajukan atau perlu perbaikan yang bisa dibatalkan")
+		}
+		if err := s.catatTransisi(ctx, tx, actor, &k, entities.KPStatusDibatalkan, "kenaikan_pangkat.batalkan", alasan); err != nil {
+			return err
+		}
+		staf, err := s.repo.StafSudinSekolah(ctx, tx, k.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, staf, "Pengajuan kenaikan pangkat dibatalkan",
+			fmt.Sprintf("%s · %s · dibatalkan %s: %s", k.Nomor, k.Pendidik.Nama, k.Sekolah.Nama, alasan), tautan(k.ID))
+	})
+	if err != nil {
+		return dto.KenaikanPangkatResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
 func (s *kpService) Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.KenaikanPangkatResponse, error) {
 	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
@@ -370,7 +419,7 @@ func (s *kpService) Verifikasi(ctx context.Context, actor entities.User, id stri
 // Semua usulan harus terverifikasi; jika satu gagal, tidak ada yang tersimpan.
 func (s *kpService) KirimBKD(ctx context.Context, actor entities.User, req dto.KirimBKDRequest) (dto.KirimBKDResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalKirim)
-	if tanggal.After(time.Now()) {
+	if tanggal.After(hariIni()) {
 		return dto.KirimBKDResponse{}, utils.ErrBadRequest("tanggal kirim tidak boleh di masa depan")
 	}
 	nomorSurat := strings.TrimSpace(req.NomorSuratPengantar)
@@ -435,10 +484,56 @@ func (s *kpService) KirimBKD(ctx context.Context, actor entities.User, req dto.K
 	return dto.KirimBKDResponse{Diusulkan: diusulkan}, nil
 }
 
+// TolakBKD mencatat penolakan BKD; pendidik bisa diusulkan lagi.
+func (s *kpService) TolakBKD(ctx context.Context, actor entities.User, id string, req dto.TolakBKDRequest) (dto.KenaikanPangkatResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("alasan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if k.Status != entities.KPStatusDiusulkanKeBKD {
+			return utils.ErrConflict("penolakan BKD hanya bisa dicatat setelah usulan dikirim ke BKD")
+		}
+		if err := s.catatTransisi(ctx, tx, actor, &k, entities.KPStatusDitolakBKD, "kenaikan_pangkat.tolak_bkd", alasan); err != nil {
+			return err
+		}
+		operator, err := s.repo.OperatorSekolah(ctx, tx, k.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, operator, "Usulan kenaikan pangkat ditolak BKD",
+			fmt.Sprintf("%s · %s · %s. Guru bisa diusulkan lagi.", k.Nomor, k.Pendidik.Nama, strings.TrimRight(alasan, ".")), tautan(k.ID))
+	})
+	if err != nil {
+		return dto.KenaikanPangkatResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
+// BolehCatatSK: staf Sudin selalu boleh. Admin hanya memantau, kecuali untuk guru yang sudah
+// pindah ke Sudin lain sebelum SK terbit, karena staf Sudin asal tidak berwenang atas datanya.
+func (s *kpService) BolehCatatSK(ctx context.Context, actor entities.User, id string) error {
+	if actor.Role != constants.ENUM_ROLE_ADMIN {
+		return nil
+	}
+	k, err := s.Detail(ctx, actor, id)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if !k.PindahSudin {
+		return errAdminSK
+	}
+	return nil
+}
+
 // UnggahSK mencatat SK dari BKD, memperbarui pangkat/golongan di data induk, dan menutup pengajuan (K5).
 func (s *kpService) UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.KenaikanPangkatResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalSK)
-	if tanggal.After(time.Now()) {
+	if tanggal.After(hariIni()) {
 		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("tanggal SK tidak boleh di masa depan")
 	}
 	tmt, _ := time.Parse(tglFormat, req.TMTPangkat)
@@ -461,6 +556,13 @@ func (s *kpService) UnggahSK(ctx context.Context, actor entities.User, id string
 			return err
 		} else if !boleh {
 			return utils.ErrConflict("pendidik sudah pindah ke luar wilayah Anda; hubungi admin untuk mencatat SK ini")
+		}
+		if actor.Role == constants.ENUM_ROLE_ADMIN {
+			if pindah, err := s.repo.BedaSudin(ctx, tx, p.SekolahID, k.SekolahID); err != nil {
+				return err
+			} else if !pindah {
+				return errAdminSK
+			}
 		}
 		if p.Golongan != k.GolonganLama && p.Golongan != k.GolonganBaru {
 			return utils.ErrConflict(fmt.Sprintf("golongan di data induk (%s) sudah berubah dari usulan (%s); periksa data pendidik", p.Golongan, k.GolonganLama))

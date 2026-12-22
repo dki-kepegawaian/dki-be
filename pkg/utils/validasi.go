@@ -1,0 +1,84 @@
+package utils
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
+)
+
+func init() {
+	v, ok := binding.Validator.Engine().(*validator.Validate)
+	if !ok {
+		return
+	}
+	// Pesan memakai nama kolom JSON/form, bukan nama field Go.
+	v.RegisterTagNameFunc(func(f reflect.StructField) string {
+		for _, tag := range []string{"json", "form"} {
+			if n := strings.Split(f.Tag.Get(tag), ",")[0]; n != "" && n != "-" {
+				return n
+			}
+		}
+		return f.Name
+	})
+}
+
+// ErrValidasi mengubah galat ShouldBind menjadi 400 dengan pesan berbahasa Indonesia.
+func ErrValidasi(err error) error {
+	var ve validator.ValidationErrors
+	if errors.As(err, &ve) {
+		pesan := make([]string, 0, len(ve))
+		for _, e := range ve {
+			pesan = append(pesan, strings.ReplaceAll(e.Field(), "_", " ")+" "+aturan(e))
+		}
+		return ErrBadRequest(strings.Join(pesan, "; "))
+	}
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) && te.Field != "" {
+		return ErrBadRequest(strings.ReplaceAll(te.Field, "_", " ") + " tidak sesuai format")
+	}
+	return ErrBadRequest("format data tidak valid")
+}
+
+func aturan(e validator.FieldError) string {
+	satuan := ""
+	switch e.Kind() {
+	case reflect.String:
+		satuan = " karakter"
+	case reflect.Slice, reflect.Array, reflect.Map:
+		satuan = " isian"
+	}
+	switch e.Tag() {
+	case "required", "required_if", "required_without", "required_with":
+		return "wajib diisi"
+	case "max", "lte":
+		return "maksimal " + ribuan(e.Param()) + satuan
+	case "min", "gte":
+		return "minimal " + ribuan(e.Param()) + satuan
+	case "len":
+		return "harus " + e.Param() + satuan
+	case "numeric", "number":
+		return "harus berupa angka"
+	case "email":
+		return "bukan alamat email yang benar"
+	case "uuid":
+		return "tidak valid"
+	case "datetime":
+		return "bukan tanggal yang benar"
+	case "oneof":
+		return "harus salah satu dari: " + strings.Join(strings.Fields(e.Param()), ", ")
+	}
+	return "tidak valid"
+}
+
+// ribuan memberi titik pada bilangan bulat: 1000 menjadi 1.000.
+func ribuan(s string) string {
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = fmt.Sprintf("%s.%s", s[:i], s[i:])
+	}
+	return s
+}

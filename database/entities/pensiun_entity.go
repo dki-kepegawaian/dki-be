@@ -13,14 +13,21 @@ const (
 	PensiunStatusTerverifikasi  = "terverifikasi"
 	PensiunStatusDiusulkanKeBKD = "diusulkan_ke_bkd"
 	PensiunStatusSelesai        = "selesai"
+	PensiunStatusDibatalkan     = "dibatalkan"
 
 	PensiunJenisBatasUsia             = "batas_usia"
 	PensiunJenisAtasPermintaanSendiri = "atas_permintaan_sendiri"
 
+	PensiunNikahMenikah           = "menikah"
+	PensiunNikahBelumMenikah      = "belum_menikah"
+	PensiunNikahCerai             = "cerai"
+	PensiunNikahPasanganMeninggal = "pasangan_meninggal"
+
 	PensiunBatasUsia = 60 // tahun, BUP guru
 )
 
-// PensiunBerkasWajib adalah 14 berkas persyaratan pensiun (Figma P2), urut seperti di layar.
+// PensiunBerkasWajib adalah 14 berkas persyaratan pensiun guru menikah (Figma P2), urut seperti
+// di layar. Untuk status pernikahan lain pakai PensiunBerkasUntuk.
 var PensiunBerkasWajib = []JenisBerkas{
 	{"sk_cpns", "SK CPNS", "Kepegawaian"},
 	{"sk_pns", "SK PNS", "Kepegawaian"},
@@ -38,6 +45,35 @@ var PensiunBerkasWajib = []JenisBerkas{
 	{"pengantar_skpd", "Surat pengantar SKPD", "Surat pernyataan & pengantar"},
 }
 
+var pensiunBerkasNikah = map[string][]JenisBerkas{
+	PensiunNikahBelumMenikah: {{"sp_belum_menikah", "Surat pernyataan belum menikah", "Identitas & keluarga"}},
+	PensiunNikahCerai:        {{"akta_cerai", "Akta cerai", "Identitas & keluarga"}},
+	PensiunNikahPasanganMeninggal: {
+		{"akta_nikah", "Akta nikah", "Identitas & keluarga"},
+		{"akta_kematian_pasangan", "Akta kematian pasangan", "Identitas & keluarga"},
+	},
+}
+
+// PensiunBerkasUntuk adalah daftar berkas wajib sesuai status pernikahan: akta nikah dan Karsu/Karis
+// diganti dokumen yang berlaku. Status kosong atau tidak dikenal dianggap menikah.
+func PensiunBerkasUntuk(statusNikah string) []JenisBerkas {
+	ganti, ada := pensiunBerkasNikah[statusNikah]
+	if !ada {
+		return PensiunBerkasWajib
+	}
+	out := make([]JenisBerkas, 0, len(PensiunBerkasWajib))
+	for _, j := range PensiunBerkasWajib {
+		switch j.Kode {
+		case "akta_nikah":
+			out = append(out, ganti...)
+		case "karsu_karis":
+		default:
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
 type Pensiun struct {
 	ID           uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
 	Nomor        string    `gorm:"type:varchar(20);uniqueIndex;not null" json:"nomor"`
@@ -45,6 +81,7 @@ type Pensiun struct {
 	SekolahID    uuid.UUID `gorm:"type:uuid;not null;index" json:"sekolah_id"`
 	DiajukanOleh uuid.UUID `gorm:"type:uuid;not null" json:"diajukan_oleh"`
 	Jenis        string    `gorm:"type:varchar(30);not null" json:"jenis"`
+	StatusNikah  string    `gorm:"type:varchar(20);not null;default:'menikah'" json:"status_nikah"`
 	TMTPensiun   time.Time `gorm:"column:tmt_pensiun;type:date;not null" json:"tmt_pensiun"`
 	Status       string    `gorm:"type:varchar(30);not null;index" json:"status"`
 

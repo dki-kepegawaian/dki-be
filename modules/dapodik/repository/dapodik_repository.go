@@ -132,6 +132,7 @@ func (r *dapodikRepository) Ringkasan(ctx context.Context, actor entities.User) 
 	}
 	out := map[string]int64{
 		entities.DapodikStatusBaru: 0, entities.DapodikStatusPerluInfoTambahan: 0, entities.DapodikStatusSelesai: 0,
+		entities.DapodikStatusDibatalkan: 0,
 	}
 	for _, row := range rows {
 		out[row.Status] = row.Jumlah

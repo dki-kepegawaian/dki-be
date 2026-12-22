@@ -28,8 +28,8 @@ type ArsipService interface {
 	Detail(ctx context.Context, actor entities.User, id string) (dto.ArsipResponse, error)
 	Unggah(ctx context.Context, actor entities.User, req dto.UnggahRequest) (dto.ArsipResponse, error)
 	VersiBaru(ctx context.Context, actor entities.User, id string, req dto.VersiRequest) (dto.ArsipResponse, error)
-	// Buka mengembalikan isi berkas satu versi (0 = terkini) dan mencatat log melihat/mengunduh.
-	Buka(ctx context.Context, actor entities.User, id string, versi int, inline bool) (entities.Dokumen, io.ReadCloser, int64, error)
+	// Buka mengembalikan isi berkas (atau lampiran) satu versi (0 = terkini) dan mencatat log melihat/mengunduh.
+	Buka(ctx context.Context, actor entities.User, id string, versi int, lampiran, inline bool) (entities.Dokumen, io.ReadCloser, int64, error)
 	Log(ctx context.Context, actor entities.User, f dto.LogFilter) ([]dto.LogResponse, int64, error)
 	LogCSV(ctx context.Context, actor entities.User, f dto.LogFilter) ([]byte, error)
 }
@@ -193,7 +193,7 @@ func (s *arsipService) Ringkasan(ctx context.Context, actor entities.User, pendi
 	return dto.RingkasanResponse{Total: total, PerKategori: per}, nil
 }
 
-func (s *arsipService) Buka(ctx context.Context, actor entities.User, id string, versi int, inline bool) (entities.Dokumen, io.ReadCloser, int64, error) {
+func (s *arsipService) Buka(ctx context.Context, actor entities.User, id string, versi int, lampiran, inline bool) (entities.Dokumen, io.ReadCloser, int64, error) {
 	a, err := s.repo.Get(ctx, nil, actor, id, false)
 	if err != nil {
 		return entities.Dokumen{}, nil, 0, err
@@ -210,7 +210,14 @@ func (s *arsipService) Buka(ctx context.Context, actor entities.User, id string,
 	if v == nil {
 		return entities.Dokumen{}, nil, 0, utils.ErrNotFound("versi tidak ditemukan")
 	}
-	doc, r, size, err := s.dokumen.Buka(ctx, actor, v.DokumenID.String())
+	dokumenID, keterangan := v.DokumenID, ""
+	if lampiran {
+		if v.LampiranDokumenID == nil {
+			return entities.Dokumen{}, nil, 0, utils.ErrNotFound("versi ini tidak punya lampiran")
+		}
+		dokumenID, keterangan = *v.LampiranDokumenID, "lampiran"
+	}
+	doc, r, size, err := s.dokumen.Buka(ctx, actor, dokumenID.String())
 	if err != nil {
 		return entities.Dokumen{}, nil, 0, err
 	}
@@ -218,7 +225,7 @@ func (s *arsipService) Buka(ctx context.Context, actor entities.User, id string,
 	if inline {
 		aksi = entities.ArsipAksiMelihat
 	}
-	if err := s.repo.CatatLog(ctx, nil, &entities.ArsipLog{ArsipID: a.ID, Versi: versi, Aksi: aksi, UserID: actor.ID}); err != nil {
+	if err := s.repo.CatatLog(ctx, nil, &entities.ArsipLog{ArsipID: a.ID, Versi: versi, Aksi: aksi, UserID: actor.ID, Keterangan: keterangan}); err != nil {
 		r.Close()
 		return entities.Dokumen{}, nil, 0, err
 	}

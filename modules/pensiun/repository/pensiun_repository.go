@@ -25,7 +25,7 @@ type PensiunRepository interface {
 	// GetPendidik mengambil pendidik dalam scope actor; kunci=true mengunci barisnya
 	// supaya cek pengajuan ganda aman dari race.
 	GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string, kunci bool) (entities.Pendidik, error)
-	// NomorPengajuan mengembalikan nomor pengajuan pensiun pendidik (status apa pun), "" bila belum ada.
+	// NomorPengajuan mengembalikan nomor pengajuan pensiun pendidik yang tidak dibatalkan, "" bila belum ada.
 	NomorPengajuan(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID) (string, error)
 	StafSudinSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 	OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
@@ -130,7 +130,7 @@ func (r *pensiunRepository) Ringkasan(ctx context.Context, actor entities.User) 
 	out := map[string]int64{
 		entities.PensiunStatusDiajukan: 0, entities.PensiunStatusPerluPerbaikan: 0,
 		entities.PensiunStatusTerverifikasi: 0, entities.PensiunStatusDiusulkanKeBKD: 0,
-		entities.PensiunStatusSelesai: 0,
+		entities.PensiunStatusSelesai: 0, entities.PensiunStatusDibatalkan: 0,
 	}
 	for _, row := range rows {
 		out[row.Status] = row.Jumlah
@@ -156,7 +156,7 @@ func (r *pensiunRepository) GetPendidik(ctx context.Context, tx *gorm.DB, actor 
 func (r *pensiunRepository) NomorPengajuan(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID) (string, error) {
 	var nomor []string
 	err := r.tx(tx).WithContext(ctx).Model(&entities.Pensiun{}).
-		Where("pendidik_id = ?", pendidikID).Order("created_at DESC").Limit(1).Pluck("nomor", &nomor).Error
+		Where("pendidik_id = ? AND status <> ?", pendidikID, entities.PensiunStatusDibatalkan).Order("created_at DESC").Limit(1).Pluck("nomor", &nomor).Error
 	if err != nil || len(nomor) == 0 {
 		return "", err
 	}

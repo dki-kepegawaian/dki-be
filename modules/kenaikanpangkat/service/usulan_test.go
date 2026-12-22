@@ -38,9 +38,9 @@ func TestUsulanSyaratEmpatTahun(t *testing.T) {
 		p       entities.Pendidik
 		kendala bool
 	}{
-		"tepat 4 tahun boleh":          {guru(&tepat), false},
-		"kurang sehari ditolak":        {guru(&kurang), true},
-		"tanpa tmt_golongan tak dicek": {guru(nil), false},
+		"tepat 4 tahun boleh":        {guru(&tepat), false},
+		"kurang sehari ditolak":      {guru(&kurang), true},
+		"tanpa tmt_golongan ditolak": {guru(nil), true},
 	} {
 		_, gol, _, kendala := usulan(c.p, periode)
 		if (len(kendala) > 0) != c.kendala {
@@ -48,6 +48,23 @@ func TestUsulanSyaratEmpatTahun(t *testing.T) {
 		}
 		if gol != "III/c" {
 			t.Errorf("%s: golongan baru = %q, mau III/c", nama, gol)
+		}
+	}
+}
+
+func TestTanggalWIB(t *testing.T) {
+	for jam, mau := range map[string]string{
+		"2026-12-21T16:59:59Z": "2026-12-21", // 23.59 WIB
+		"2026-12-21T17:00:00Z": "2026-12-22", // 00.00 WIB
+		"2026-12-21T23:59:59Z": "2026-12-22", // 06.59 WIB
+	} {
+		now, _ := time.Parse(time.RFC3339, jam)
+		got := tanggalWIB(now)
+		if got.Format(tglFormat) != mau {
+			t.Errorf("tanggalWIB(%s) = %s, mau %s", jam, got.Format(tglFormat), mau)
+		}
+		if isian, _ := time.Parse(tglFormat, mau); isian.After(got) {
+			t.Errorf("%s: tanggal hari ini dianggap masa depan", jam)
 		}
 	}
 }

@@ -432,6 +432,9 @@ func detailResponse(a entities.AnjabSekolah) (dto.AnjabSekolahResponse, error) {
 			ID: g.ID.String(), PendidikID: g.PendidikID.String(), MapelSK: g.MapelSK, MapelRiil: g.MapelRiil,
 			JPRiil: g.JPRiil, Dihitung: true,
 		}
+		if item.MapelRiil == "" {
+			item.MapelRiil = g.MapelSK // kosong = sama dengan SK, seperti di hitung.Sekolah
+		}
 		if p := g.Pendidik; p != nil {
 			item.Nama, item.NIP, item.StatusKepegawaian, item.Golongan = p.Nama, p.NIP, p.StatusKepegawaian, p.Golongan
 			if p.TanggalLahir != nil {
@@ -566,9 +569,6 @@ func (s *anjabService) UbahGuru(ctx context.Context, actor entities.User, id, gu
 		if err != nil {
 			return err
 		}
-		if rapikan(req.MapelRiil) == "" {
-			return utils.ErrBadRequest("mapel riil wajib diisi")
-		}
 		g.MapelRiil, g.JPRiil = rapikan(req.MapelRiil), req.JPRiil
 		return s.repo.SaveGuru(ctx, tx, &g)
 	})
@@ -621,18 +621,6 @@ func (s *anjabService) Kirim(ctx context.Context, actor entities.User, id string
 		}
 		if len(d.Guru) == 0 {
 			return utils.ErrBadRequest("daftar guru masih kosong")
-		}
-		var kosong []string
-		for _, g := range d.Guru {
-			if g.MapelRiil == "" && g.Pendidik != nil && !hitung.Dikeluarkan(g.Pendidik.TanggalLahir, a.Periode.BatasTMTPensiun) {
-				kosong = append(kosong, g.Pendidik.Nama)
-			}
-		}
-		if len(kosong) > 0 {
-			if len(kosong) > 3 {
-				kosong = append(kosong[:3], fmt.Sprintf("dan %d lainnya", len(kosong)-3))
-			}
-			return utils.ErrBadRequest("mapel riil belum diisi: " + strings.Join(kosong, ", "))
 		}
 
 		now := time.Now()

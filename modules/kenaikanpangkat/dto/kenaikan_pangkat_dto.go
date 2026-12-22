@@ -27,6 +27,16 @@ type (
 		Berkas map[string]string `json:"berkas" binding:"required,min=1,max=6,dive,keys,max=40,endkeys,uuid"`
 	}
 
+	// BatalkanRequest: operator menarik pengajuan sebelum lolos verifikasi Sudin.
+	BatalkanRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
+	}
+
+	// TolakBKDRequest: penolakan BKD yang dicatat Sudin.
+	TolakBKDRequest struct {
+		Alasan string `json:"alasan" binding:"required,max=1000"`
+	}
+
 	// VerifikasiRequest: penilaian per berkas (K3).
 	VerifikasiRequest struct {
 		Penilaian []persyaratan.Penilaian `json:"penilaian" binding:"required,min=1,max=6,dive"`
@@ -34,7 +44,7 @@ type (
 
 	// KirimBKDRequest (K4), multipart; satu surat pengantar untuk beberapa usulan.
 	KirimBKDRequest struct {
-		IDs                 []string              `form:"ids" binding:"required,min=1,max=100,dive,uuid"`
+		IDs                 []string              `form:"ids" binding:"required,min=1,max=1000,dive,uuid"`
 		NomorSuratPengantar string                `form:"nomor_surat_pengantar" binding:"required,max=100"`
 		TanggalKirim        string                `form:"tanggal_kirim" binding:"required,datetime=2006-01-02"`
 		CaraKirim           string                `form:"cara_kirim" binding:"max=100"`
@@ -97,6 +107,8 @@ type (
 		GolonganBaru string           `json:"golongan_baru"`
 		Pendidik     *PendidikRingkas `json:"pendidik,omitempty"`
 		Sekolah      *SekolahRingkas  `json:"sekolah,omitempty"`
+		// Hanya di detail: guru sekarang di Sudin lain, jadi SK dicatat admin.
+		PindahSudin bool `json:"pindah_sudin"`
 
 		JumlahBerkas     int                          `json:"jumlah_berkas"`
 		BerkasTidakValid int                          `json:"berkas_tidak_valid"`
@@ -133,7 +145,7 @@ type (
 		JumlahBerkasWajib int             `json:"jumlah_berkas_wajib"`
 		// Kendala berisi alasan pengajuan belum bisa dibuat; kosong = bisa diajukan.
 		Kendala []string `json:"kendala"`
-		// Null bila tmt_golongan belum diisi di data induk (syarat 4 tahun tidak bisa dicek).
+		// Null bila tmt_golongan belum diisi di data induk (pengajuan ditolak sampai diisi).
 		TMTGolongan       *string    `json:"tmt_golongan"`
 		MasaKerjaGolongan *MasaKerja `json:"masa_kerja_golongan"`
 	}
@@ -198,6 +210,8 @@ func FromEntity(k entities.KenaikanPangkat) KenaikanPangkatResponse {
 		SK: persyaratan.Dokumen(k.SK), SelesaiAt: k.SelesaiAt,
 		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
 	}
+	r.PindahSudin = k.Sekolah != nil && k.Pendidik != nil && k.Pendidik.Sekolah != nil &&
+		k.Pendidik.Sekolah.SudinID != k.Sekolah.SudinID
 	items := make([]persyaratan.Item, 0, len(k.Berkas))
 	for _, b := range k.Berkas {
 		items = append(items, persyaratan.Item{Berkas: b.BerkasPersyaratan, Dokumen: b.Dokumen})

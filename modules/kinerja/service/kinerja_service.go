@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
+	"strings"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
@@ -24,6 +25,7 @@ type KinerjaService interface {
 	UbahNilai(ctx context.Context, actor entities.User, id string, req dto.UbahNilaiRequest) (dto.PenilaianResponse, error)
 	BuatDokumen(ctx context.Context, actor entities.User, id string) (dto.PenilaianResponse, error)
 	Finalkan(ctx context.Context, actor entities.User, id string, req dto.FinalRequest) (dto.PenilaianResponse, error)
+	BukaKembali(ctx context.Context, actor entities.User, id string, req dto.BukaKembaliRequest) (dto.PenilaianResponse, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.PenilaianResponse, error)
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.PenilaianResponse, int64, error)
 	Ringkasan(ctx context.Context, actor entities.User, tahun, semester int) (map[string]int64, error)
@@ -227,6 +229,39 @@ func (s *kinerjaService) Finalkan(ctx context.Context, actor entities.User, id s
 	return s.Detail(ctx, actor, id)
 }
 
+// BukaKembali mengembalikan penilaian menunggu TTD ke draf supaya nilainya bisa diperbaiki.
+// Dokumen sistem yang sudah dibuat dilepas; operator membuat dokumen baru setelah koreksi.
+func (s *kinerjaService) BukaKembali(ctx context.Context, actor entities.User, id string, req dto.BukaKembaliRequest) (dto.PenilaianResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.PenilaianResponse{}, utils.ErrBadRequest("alasan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if k.Status != entities.KinerjaStatusMenungguTTD {
+			return utils.ErrConflict("hanya penilaian berstatus menunggu TTD yang bisa dibuka kembali")
+		}
+		k.DokumenSistemID, k.DokumenDibuatAt = nil, nil
+		if err := s.catatTransisi(ctx, tx, actor, &k, entities.KinerjaStatusDraf, "kinerja.buka_kembali", alasan); err != nil {
+			return err
+		}
+		operator, err := s.repo.OperatorSekolah(ctx, tx, k.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, operator, "Penilaian kinerja perlu perbaikan",
+			fmt.Sprintf("%s · Penilaian %s dibuka kembali oleh Sudin: %s", k.Nomor, k.Pendidik.Nama, alasan),
+			tautan(k.ID))
+	})
+	if err != nil {
+		return dto.PenilaianResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
 func (s *kinerjaService) Detail(ctx context.Context, actor entities.User, id string) (dto.PenilaianResponse, error) {
 	k, err := s.repo.GetDetail(ctx, actor, id)
 	if err != nil {
@@ -258,7 +293,7 @@ func (s *kinerjaService) Pegawai(ctx context.Context, actor entities.User, sekol
 	}
 	out := make([]dto.PegawaiResponse, 0, len(items))
 	for _, p := range items {
-		var k *entities.KinerjaPenilaian
+		var k *dto.PenilaianPegawai
 		if v, ok := nilai[p.ID]; ok {
 			k = &v
 		}

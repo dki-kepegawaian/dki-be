@@ -41,6 +41,13 @@ func valid(id string) bool {
 	return err == nil
 }
 
+var wib = time.FixedZone("WIB", 7*3600)
+
+// awalHari: pukul 00.00 WIB pada tanggal 2006-01-02.
+func awalHari(tanggal string) (time.Time, error) {
+	return time.ParseInLocation("2006-01-02", tanggal, wib)
+}
+
 func preloadVersi(db *gorm.DB) *gorm.DB {
 	return db.Order("versi DESC")
 }
@@ -120,10 +127,10 @@ func (r *arsipRepository) Log(ctx context.Context, actor entities.User, f dto.Lo
 		Joins("JOIN pendidik ON pendidik.id = arsip.pendidik_id").
 		Joins("JOIN users ON users.id = arsip_log.user_id").
 		Scopes(akses.Scope(actor, "arsip.sekolah_id"))
-	if t, err := time.Parse("2006-01-02", f.Dari); err == nil {
+	if t, err := awalHari(f.Dari); err == nil {
 		q = q.Where("arsip_log.created_at >= ?", t)
 	}
-	if t, err := time.Parse("2006-01-02", f.Sampai); err == nil {
+	if t, err := awalHari(f.Sampai); err == nil {
 		q = q.Where("arsip_log.created_at < ?", t.AddDate(0, 0, 1))
 	}
 	if f.UserID != "" {

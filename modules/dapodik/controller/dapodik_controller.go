@@ -7,6 +7,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dapodik/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dapodik/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,7 @@ type DapodikController interface {
 	Ringkasan(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Lengkapi(ctx *gin.Context)
+	Batalkan(ctx *gin.Context)
 	Tinjau(ctx *gin.Context)
 }
 
@@ -32,7 +34,7 @@ func NewDapodikController(s service.DapodikService) DapodikController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -52,7 +54,7 @@ func (c *dapodikController) Ajukan(ctx *gin.Context) {
 }
 
 func (c *dapodikController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")
@@ -102,6 +104,19 @@ func (c *dapodikController) Lengkapi(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("kelengkapan tiket terkirim", res))
+}
+
+func (c *dapodikController) Batalkan(ctx *gin.Context) {
+	var req dto.BatalkanRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal membatalkan tiket Dapodik", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("tiket Dapodik dibatalkan", res))
 }
 
 func (c *dapodikController) Tinjau(ctx *gin.Context) {

@@ -13,6 +13,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// statusTuntas: pengajuan yang tidak lagi menghalangi usulan baru.
+var statusTuntas = []string{entities.KPStatusSelesai, entities.KPStatusDitolakBKD, entities.KPStatusDibatalkan}
+
 type KenaikanPangkatRepository interface {
 	Create(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkat) error
 	Update(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkat) error
@@ -26,10 +29,12 @@ type KenaikanPangkatRepository interface {
 	// GetPendidik mengambil pendidik dalam scope actor; kunci=true mengunci barisnya
 	// supaya cek pengajuan ganda aman dari race.
 	GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string, kunci bool) (entities.Pendidik, error)
-	// NomorPengajuan mengembalikan nomor pengajuan KP pendidik yang belum selesai, "" bila tidak ada.
+	// NomorPengajuan mengembalikan nomor pengajuan KP pendidik yang masih berjalan, "" bila tidak ada.
 	NomorPengajuan(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID) (string, error)
 	// KunciPendidik mengunci pendidik milik pengajuan (tanpa scope: pengajuannya sudah dicek scope-nya).
 	KunciPendidik(ctx context.Context, tx *gorm.DB, id uuid.UUID) (entities.Pendidik, error)
+	// BedaSudin: true bila kedua sekolah berada di Sudin yang berbeda.
+	BedaSudin(ctx context.Context, tx *gorm.DB, a, b uuid.UUID) (bool, error)
 	// UbahPangkat memperbarui pangkat, golongan, dan tmt_golongan di data induk.
 	UbahPangkat(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID, pangkat, golongan string, tmt time.Time) error
 	// CalonKP: PNS dalam scope dengan tmt_golongan <= batas dan tanpa pengajuan KP yang masih berjalan.
@@ -89,7 +94,7 @@ func (r *kpRepository) GetDetail(ctx context.Context, actor entities.User, id st
 	}
 	err := r.db.WithContext(ctx).
 		Scopes(akses.Scope(actor, "kenaikan_pangkat.sekolah_id")).
-		Preload("Pendidik").Preload("Sekolah").Preload("BuktiKirim").Preload("SK").
+		Preload("Pendidik.Sekolah").Preload("Sekolah").Preload("BuktiKirim").Preload("SK").
 		Preload("Berkas").Preload("Berkas.Dokumen").
 		Preload("Riwayat", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("Riwayat.Pengguna").
@@ -144,7 +149,7 @@ func (r *kpRepository) Ringkasan(ctx context.Context, actor entities.User) (map[
 	out := map[string]int64{
 		entities.KPStatusDiajukan: 0, entities.KPStatusPerluPerbaikan: 0,
 		entities.KPStatusTerverifikasi: 0, entities.KPStatusDiusulkanKeBKD: 0,
-		entities.KPStatusSelesai: 0,
+		entities.KPStatusSelesai: 0, entities.KPStatusDitolakBKD: 0, entities.KPStatusDibatalkan: 0,
 	}
 	for _, row := range rows {
 		out[row.Status] = row.Jumlah
@@ -170,7 +175,7 @@ func (r *kpRepository) GetPendidik(ctx context.Context, tx *gorm.DB, actor entit
 func (r *kpRepository) NomorPengajuan(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID) (string, error) {
 	var nomor []string
 	err := r.tx(tx).WithContext(ctx).Model(&entities.KenaikanPangkat{}).
-		Where("pendidik_id = ? AND status <> ?", pendidikID, entities.KPStatusSelesai).
+		Where("pendidik_id = ? AND status NOT IN ?", pendidikID, statusTuntas).
 		Order("created_at DESC").Limit(1).Pluck("nomor", &nomor).Error
 	if err != nil || len(nomor) == 0 {
 		return "", err
@@ -186,6 +191,13 @@ func (r *kpRepository) KunciPendidik(ctx context.Context, tx *gorm.DB, id uuid.U
 	return p, err
 }
 
+func (r *kpRepository) BedaSudin(ctx context.Context, tx *gorm.DB, a, b uuid.UUID) (bool, error) {
+	var n int64
+	err := r.tx(tx).WithContext(ctx).Model(&entities.Sekolah{}).Where("id IN ?", []uuid.UUID{a, b}).
+		Distinct("sudin_id").Count(&n).Error
+	return n > 1, err
+}
+
 func (r *kpRepository) UbahPangkat(ctx context.Context, tx *gorm.DB, pendidikID uuid.UUID, pangkat, golongan string, tmt time.Time) error {
 	return r.tx(tx).WithContext(ctx).Model(&entities.Pendidik{}).Where("id = ?", pendidikID).
 		Updates(map[string]any{"pangkat": pangkat, "golongan": golongan, "tmt_golongan": tmt, "updated_at": time.Now()}).Error
@@ -196,7 +208,7 @@ func (r *kpRepository) CalonKP(ctx context.Context, actor entities.User, batas t
 	err := r.db.WithContext(ctx).
 		Scopes(akses.Scope(actor, "pendidik.sekolah_id")).
 		Where("pendidik.status_kepegawaian = ? AND pendidik.tmt_golongan <= ?", entities.StatusKepegawaianPNS, batas).
-		Where("NOT EXISTS (SELECT 1 FROM kenaikan_pangkat k WHERE k.pendidik_id = pendidik.id AND k.status <> ?)", entities.KPStatusSelesai).
+		Where("NOT EXISTS (SELECT 1 FROM kenaikan_pangkat k WHERE k.pendidik_id = pendidik.id AND k.status NOT IN ?)", statusTuntas).
 		Preload("Sekolah").Order("pendidik.tmt_golongan ASC, pendidik.nama ASC").Limit(500).Find(&items).Error
 	return items, err
 }

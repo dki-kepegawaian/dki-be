@@ -15,6 +15,7 @@ import (
 	dokumenService "github.com/Caknoooo/go-gin-clean-starter/modules/dokumen/service"
 	notifikasiService "github.com/Caknoooo/go-gin-clean-starter/modules/notifikasi/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
@@ -47,6 +48,8 @@ var (
 type DapodikService interface {
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.TiketResponse, error)
 	Lengkapi(ctx context.Context, actor entities.User, id string, req dto.LengkapiRequest) (dto.TiketResponse, error)
+	// Batalkan menarik tiket oleh operator sebelum selesai ditinjau.
+	Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.TiketResponse, error)
 	Tinjau(ctx context.Context, actor entities.User, id string, req dto.TinjauRequest) (dto.TiketResponse, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.TiketResponse, error)
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.TiketResponse, int64, error)
@@ -171,7 +174,7 @@ func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dt
 		t := entities.DapodikTiket{
 			SekolahID: *actor.SekolahID, DiajukanOleh: actor.ID, Jenis: req.Jenis,
 			Isian: isian, Uraian: uraian, Status: entities.DapodikStatusBaru,
-			Tenggat: tambahHariKerja(time.Now(), entities.DapodikTenggatHariKerja),
+			Tenggat: tambahHariKerja(dto.HariIni(), entities.DapodikTenggatHariKerja),
 		}
 		if req.PendidikID != "" {
 			p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID)
@@ -183,7 +186,7 @@ func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dt
 			}
 			t.PendidikID = &p.ID
 		}
-		nomor, err := helpers.NomorRegistrasi(tx, "DPK", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "DPK", dto.HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -231,7 +234,7 @@ func (s *dapodikService) Lengkapi(ctx context.Context, actor entities.User, id s
 			return err
 		}
 		t.BalasanInfo = balasan
-		t.Tenggat = tambahHariKerja(time.Now(), entities.DapodikTenggatHariKerja)
+		t.Tenggat = tambahHariKerja(dto.HariIni(), entities.DapodikTenggatHariKerja)
 		if err := s.catatTransisi(ctx, tx, actor, &t, entities.DapodikStatusBaru, "dapodik.lengkapi", balasan); err != nil {
 			return err
 		}
@@ -241,6 +244,35 @@ func (s *dapodikService) Lengkapi(ctx context.Context, actor entities.User, id s
 		}
 		return s.notifikasi.Kirim(ctx, tx, staf, "Tiket Dapodik dilengkapi",
 			fmt.Sprintf("%s · %s mengirim info tambahan", t.Nomor, t.Sekolah.Nama), tautan(t.ID))
+	})
+	if err != nil {
+		return dto.TiketResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
+func (s *dapodikService) Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.TiketResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.TiketResponse{}, utils.ErrBadRequest("alasan pembatalan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		t, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if entities.DapodikStatusFinal(t.Status) {
+			return utils.ErrConflict("tiket yang sudah selesai atau dibatalkan tidak bisa dibatalkan")
+		}
+		if err := s.catatTransisi(ctx, tx, actor, &t, entities.DapodikStatusDibatalkan, "dapodik.batalkan", alasan); err != nil {
+			return err
+		}
+		staf, err := s.repo.StafSudinSekolah(ctx, tx, t.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, staf, "Tiket Dapodik dibatalkan sekolah",
+			fmt.Sprintf("%s · %s · %s", t.Nomor, t.Sekolah.Nama, alasan), tautan(t.ID))
 	})
 	if err != nil {
 		return dto.TiketResponse{}, err
@@ -286,12 +318,16 @@ func (s *dapodikService) Tinjau(ctx context.Context, actor entities.User, id str
 	return s.Detail(ctx, actor, id)
 }
 
+func nikUtuh(actor entities.User) bool {
+	return actor.Role == constants.ENUM_ROLE_STAF_SUDIN || actor.Role == constants.ENUM_ROLE_ADMIN
+}
+
 func (s *dapodikService) Detail(ctx context.Context, actor entities.User, id string) (dto.TiketResponse, error) {
 	t, err := s.repo.GetDetail(ctx, actor, id)
 	if err != nil {
 		return dto.TiketResponse{}, err
 	}
-	return dto.FromEntity(t), nil
+	return dto.FromEntity(t, nikUtuh(actor)), nil
 }
 
 func (s *dapodikService) Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.TiketResponse, int64, error) {
@@ -301,7 +337,7 @@ func (s *dapodikService) Daftar(ctx context.Context, actor entities.User, f dto.
 	}
 	out := make([]dto.TiketResponse, 0, len(items))
 	for _, t := range items {
-		out = append(out, dto.FromEntity(t))
+		out = append(out, dto.FromEntity(t, nikUtuh(actor)))
 	}
 	return out, total, nil
 }

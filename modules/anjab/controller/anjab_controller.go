@@ -7,6 +7,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -49,7 +50,7 @@ func NewAnjabController(s service.AnjabService) AnjabController {
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -65,7 +66,7 @@ func unduh(ctx *gin.Context, data []byte, nama string) {
 }
 
 func (c *anjabController) DaftarPeriode(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	items, total, err := c.service.DaftarPeriode(ctx.Request.Context(), middlewares.Actor(ctx), p.GetOffset(), p.GetLimit())
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengambil daftar periode", err)
@@ -195,7 +196,7 @@ func (c *anjabController) LaporanPDF(ctx *gin.Context) {
 }
 
 func (c *anjabController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")

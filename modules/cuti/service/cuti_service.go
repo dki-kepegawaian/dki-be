@@ -31,10 +31,25 @@ var labelJenis = map[string]string{
 	entities.CutiJenisDiLuarTanggunganNegara: "Cuti di luar tanggungan negara",
 }
 
+var wib = time.FixedZone("WIB", 7*3600)
+
+// tanggalWIB mengembalikan tanggal t menurut WIB pada pukul 00.00 UTC, sebanding dengan
+// tanggal isian hasil time.Parse.
+func tanggalWIB(t time.Time) time.Time {
+	n := t.In(wib)
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func HariIni() time.Time { return tanggalWIB(time.Now()) }
+
 type CutiService interface {
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.CutiResponse, error)
 	Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.CutiResponse, error)
 	Periksa(ctx context.Context, actor entities.User, id string, req dto.PeriksaRequest) (dto.CutiResponse, error)
+	// Kembalikan mengirim pengajuan yang surat fisiknya bermasalah kembali ke sekolah.
+	Kembalikan(ctx context.Context, actor entities.User, id string, req dto.KembalikanRequest) (dto.CutiResponse, error)
+	// Batalkan menarik pengajuan oleh operator sebelum diproses Sudin.
+	Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.CutiResponse, error)
 	TerimaSuratFisik(ctx context.Context, actor entities.User, req dto.TerimaSuratFisikRequest) (dto.TerimaSuratFisikResponse, error)
 	Putuskan(ctx context.Context, actor entities.User, id string, req dto.KeputusanRequest) (dto.CutiResponse, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.CutiResponse, error)
@@ -139,7 +154,7 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 		}
 		simpan(&doc)
 
-		nomor, err := helpers.NomorRegistrasi(tx, "CUT", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "CUT", HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -182,18 +197,23 @@ func (s *cutiService) Perbaiki(ctx context.Context, actor entities.User, id stri
 		if c.Status != entities.CutiStatusPerluPerbaikan {
 			return utils.ErrConflict("hanya pengajuan berstatus perlu perbaikan yang bisa diperbaiki")
 		}
-		doc, err := s.dokumen.Simpan(ctx, tx, req.Berkas, &c.SekolahID, actor.ID)
-		if err != nil {
-			return err
+		catatan, aksi := "Dikirim ulang tanpa mengganti berkas", "mengirim ulang pengajuan"
+		if req.Berkas != nil {
+			doc, err := s.dokumen.Simpan(ctx, tx, req.Berkas, &c.SekolahID, actor.ID)
+			if err != nil {
+				return err
+			}
+			simpan(&doc)
+			c.BerkasPermohonanID = doc.ID
+			catatan, aksi = "Berkas diunggah ulang", "mengunggah ulang berkas"
+		} else if !berkasLolos(c) {
+			return utils.ErrBadRequest("berkas permohonan yang sudah diperbaiki wajib diunggah")
 		}
-		simpan(&doc)
-
-		c.BerkasPermohonanID = doc.ID
 		if a := strings.TrimSpace(req.Alasan); a != "" {
 			c.Alasan = a
 		}
 		c.BerkasLengkap, c.BerkasTerbaca = nil, nil
-		if err := s.catatTransisi(ctx, tx, actor, &c, entities.CutiStatusDiajukan, "cuti.perbaiki", "Berkas diunggah ulang"); err != nil {
+		if err := s.catatTransisi(ctx, tx, actor, &c, entities.CutiStatusDiajukan, "cuti.perbaiki", catatan); err != nil {
 			return err
 		}
 		staf, err := s.repo.StafSudinSekolah(ctx, tx, c.SekolahID)
@@ -201,7 +221,7 @@ func (s *cutiService) Perbaiki(ctx context.Context, actor entities.User, id stri
 			return err
 		}
 		return s.notifikasi.Kirim(ctx, tx, staf, "Berkas cuti diperbaiki",
-			fmt.Sprintf("%s · %s mengunggah ulang berkas", c.Nomor, c.Sekolah.Nama), tautan(c.ID))
+			fmt.Sprintf("%s · %s %s", c.Nomor, c.Sekolah.Nama, aksi), tautan(c.ID))
 	})
 	if err != nil {
 		return dto.CutiResponse{}, err
@@ -250,12 +270,82 @@ func (s *cutiService) Periksa(ctx context.Context, actor entities.User, id strin
 	return s.Detail(ctx, actor, id)
 }
 
+// berkasLolos true bila berkas digital sudah dinyatakan lengkap dan terbaca. Pada status
+// perlu_perbaikan artinya pengajuan dikembalikan karena surat fisik, bukan karena berkasnya.
+func berkasLolos(c entities.Cuti) bool {
+	return c.BerkasLengkap != nil && *c.BerkasLengkap && c.BerkasTerbaca != nil && *c.BerkasTerbaca
+}
+
+func (s *cutiService) Kembalikan(ctx context.Context, actor entities.User, id string, req dto.KembalikanRequest) (dto.CutiResponse, error) {
+	catatan := strings.TrimSpace(req.Catatan)
+	if catatan == "" {
+		return dto.CutiResponse{}, utils.ErrBadRequest("catatan untuk sekolah wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if c.Status != entities.CutiStatusMenungguSuratFisik {
+			return utils.ErrConflict("hanya pengajuan yang menunggu surat fisik yang bisa dikembalikan")
+		}
+		c.CatatanPerbaikan = catatan
+		if err := s.catatTransisi(ctx, tx, actor, &c, entities.CutiStatusPerluPerbaikan, "cuti.kembalikan", catatan); err != nil {
+			return err
+		}
+		operator, err := s.repo.OperatorSekolah(ctx, tx, c.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, operator, "Pengajuan cuti dikembalikan",
+			fmt.Sprintf("%s · %s", c.Nomor, catatan), tautan(c.ID))
+	})
+	if err != nil {
+		return dto.CutiResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
+func bisaDibatalkan(status string) bool {
+	return status == entities.CutiStatusDiajukan || status == entities.CutiStatusPerluPerbaikan ||
+		status == entities.CutiStatusMenungguSuratFisik
+}
+
+func (s *cutiService) Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalkanRequest) (dto.CutiResponse, error) {
+	alasan := strings.TrimSpace(req.Alasan)
+	if alasan == "" {
+		return dto.CutiResponse{}, utils.ErrBadRequest("alasan pembatalan wajib diisi")
+	}
+	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
+		if err != nil {
+			return err
+		}
+		if !bisaDibatalkan(c.Status) {
+			return utils.ErrConflict("pengajuan yang sudah diproses Sudin atau sudah selesai tidak bisa dibatalkan")
+		}
+		if err := s.catatTransisi(ctx, tx, actor, &c, entities.CutiStatusDibatalkan, "cuti.batalkan", alasan); err != nil {
+			return err
+		}
+		staf, err := s.repo.StafSudinSekolah(ctx, tx, c.SekolahID)
+		if err != nil {
+			return err
+		}
+		return s.notifikasi.Kirim(ctx, tx, staf, "Pengajuan cuti dibatalkan sekolah",
+			fmt.Sprintf("%s · %s · %s", c.Nomor, c.Sekolah.Nama, alasan), tautan(c.ID))
+	})
+	if err != nil {
+		return dto.CutiResponse{}, err
+	}
+	return s.Detail(ctx, actor, id)
+}
+
 func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User, req dto.TerimaSuratFisikRequest) (dto.TerimaSuratFisikResponse, error) {
 	if !*req.NotaDinasAda {
 		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("pengajuan tidak dapat ditandai diterima tanpa nota dinas kecamatan")
 	}
 	tanggal, _ := time.Parse(tglFormat, req.TanggalDiterima)
-	if tanggal.After(time.Now()) {
+	if tanggal.After(HariIni()) {
 		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("tanggal diterima tidak boleh di masa depan")
 	}
 
@@ -312,8 +402,30 @@ func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User,
 	return dto.TerimaSuratFisikResponse{Diterima: diterima}, err
 }
 
+// cekKeputusan: persetujuan wajib memuat surat izin lengkap; penolakan cukup dengan alasan
+// tertulis, sedangkan nomor, tanggal, dan pindaian surat penolakannya opsional.
+func cekKeputusan(req dto.KeputusanRequest) error {
+	if req.Keputusan == entities.CutiStatusDitolak {
+		if strings.TrimSpace(req.Catatan) == "" {
+			return utils.ErrBadRequest("alasan penolakan wajib diisi")
+		}
+		return nil
+	}
+	switch {
+	case strings.TrimSpace(req.NomorSuratIzin) == "":
+		return utils.ErrBadRequest("nomor surat izin wajib diisi")
+	case req.TanggalSuratIzin == "":
+		return utils.ErrBadRequest("tanggal surat izin wajib diisi")
+	case req.SuratIzin == nil:
+		return utils.ErrBadRequest("hasil pindai surat izin wajib diunggah")
+	}
+	return nil
+}
+
 func (s *cutiService) Putuskan(ctx context.Context, actor entities.User, id string, req dto.KeputusanRequest) (dto.CutiResponse, error) {
-	tanggal, _ := time.Parse(tglFormat, req.TanggalSuratIzin)
+	if err := cekKeputusan(req); err != nil {
+		return dto.CutiResponse{}, err
+	}
 
 	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
@@ -323,16 +435,21 @@ func (s *cutiService) Putuskan(ctx context.Context, actor entities.User, id stri
 		if c.Status != entities.CutiStatusDiprosesSudin {
 			return utils.ErrConflict("keputusan hanya bisa dicatat setelah surat fisik diterima")
 		}
-		doc, err := s.dokumen.Simpan(ctx, tx, req.SuratIzin, &c.SekolahID, actor.ID)
-		if err != nil {
-			return err
+		if req.SuratIzin != nil {
+			doc, err := s.dokumen.Simpan(ctx, tx, req.SuratIzin, &c.SekolahID, actor.ID)
+			if err != nil {
+				return err
+			}
+			simpan(&doc)
+			c.SuratIzinID = &doc.ID
 		}
-		simpan(&doc)
+		if req.TanggalSuratIzin != "" {
+			tanggal, _ := time.Parse(tglFormat, req.TanggalSuratIzin) // format sudah divalidasi binding
+			c.TanggalSuratIzin = &tanggal
+		}
 
 		now := time.Now()
 		c.NomorSuratIzin = strings.TrimSpace(req.NomorSuratIzin)
-		c.TanggalSuratIzin = &tanggal
-		c.SuratIzinID = &doc.ID
 		c.CatatanKeputusan = strings.TrimSpace(req.Catatan)
 		c.DiputuskanOleh, c.DiputuskanAt = &actor.ID, &now
 		if err := s.catatTransisi(ctx, tx, actor, &c, req.Keputusan, "cuti.putuskan", c.CatatanKeputusan); err != nil {
@@ -343,22 +460,22 @@ func (s *cutiService) Putuskan(ctx context.Context, actor entities.User, id stri
 				PendidikID: c.PendidikID, SekolahID: c.SekolahID, Kategori: entities.ArsipKategoriSK,
 				JenisDokumen: "Surat Keputusan " + labelJenis[c.Jenis], Nomor: c.NomorSuratIzin, TanggalDokumen: c.TanggalSuratIzin,
 				Keterangan: fmt.Sprintf("%s · %s s.d. %s", c.Nomor, c.TanggalMulai.Format(tglFormat), c.TanggalSelesai.Format(tglFormat)),
-				DokumenID:  doc.ID, SumberModul: "cuti", SumberID: c.ID, Oleh: actor.ID,
+				DokumenID:  *c.SuratIzinID, SumberModul: "cuti", SumberID: c.ID, Oleh: actor.ID,
 			}); err != nil {
 				return err
 			}
 		}
 
-		judul := "Cuti disetujui"
+		judul, isi := "Cuti disetujui", "Surat "+c.NomorSuratIzin
 		if req.Keputusan == entities.CutiStatusDitolak {
-			judul = "Cuti ditolak"
+			judul, isi = "Cuti ditolak", c.CatatanKeputusan
 		}
 		operator, err := s.repo.OperatorSekolah(ctx, tx, c.SekolahID)
 		if err != nil {
 			return err
 		}
 		return s.notifikasi.Kirim(ctx, tx, operator, judul,
-			fmt.Sprintf("%s · %s · Surat %s", c.Nomor, c.Pendidik.Nama, c.NomorSuratIzin), tautan(c.ID))
+			fmt.Sprintf("%s · %s · %s", c.Nomor, c.Pendidik.Nama, isi), tautan(c.ID))
 	})
 	if err != nil {
 		return dto.CutiResponse{}, err

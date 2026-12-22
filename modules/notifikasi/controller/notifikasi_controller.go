@@ -5,6 +5,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/notifikasi/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -25,7 +26,7 @@ func NewNotifikasiController(s service.NotifikasiService) NotifikasiController {
 }
 
 func (c *notifikasiController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	actor := middlewares.Actor(ctx)
 	items, total, belum, err := c.service.Daftar(ctx.Request.Context(), actor.ID, ctx.Query("belum_dibaca") == "1", p.GetOffset(), p.GetLimit())
 	if err != nil {

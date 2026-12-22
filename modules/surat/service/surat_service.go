@@ -188,8 +188,8 @@ func (s *suratService) Ubah(ctx context.Context, actor entities.User, id string,
 		if sr.Status != entities.SuratStatusDraf {
 			return utils.ErrConflict("hanya surat berstatus draf yang bisa diubah")
 		}
-		if n := strings.TrimSpace(req.Nomor); n != "" && n != sr.Nomor {
-			if sr.Nomor, err = s.nomorSurat(ctx, tx, n, tanggal.Year(), sr.ID); err != nil {
+		if req.Nomor != nil && strings.TrimSpace(*req.Nomor) != sr.Nomor {
+			if sr.Nomor, err = s.nomorSurat(ctx, tx, *req.Nomor, tanggal.Year(), sr.ID); err != nil {
 				return err
 			}
 		}

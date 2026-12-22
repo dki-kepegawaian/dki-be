@@ -8,6 +8,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kenaikanpangkat/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kenaikanpangkat/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -24,8 +25,10 @@ type KenaikanPangkatController interface {
 	Ringkasan(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Perbaiki(ctx *gin.Context)
+	Batalkan(ctx *gin.Context)
 	Verifikasi(ctx *gin.Context)
 	KirimBKD(ctx *gin.Context)
+	TolakBKD(ctx *gin.Context)
 	UnggahSK(ctx *gin.Context)
 }
 
@@ -39,7 +42,7 @@ func NewKenaikanPangkatController(s service.KenaikanPangkatService) KenaikanPang
 
 func bind(ctx *gin.Context, req any, b binding.Binding) bool {
 	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrBadRequest(err.Error()))
+		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
 		return false
 	}
 	return true
@@ -94,7 +97,7 @@ func (c *kpController) Ajukan(ctx *gin.Context) {
 }
 
 func (c *kpController) Daftar(ctx *gin.Context) {
-	p := pagination.BindPagination(ctx)
+	p := halaman.Bind(ctx)
 	var status []string
 	if s := ctx.Query("status"); s != "" {
 		status = strings.Split(s, ",")
@@ -145,6 +148,19 @@ func (c *kpController) Perbaiki(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("perbaikan berkas terkirim", res))
 }
 
+func (c *kpController) Batalkan(ctx *gin.Context) {
+	var req dto.BatalkanRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal membatalkan pengajuan kenaikan pangkat", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengajuan kenaikan pangkat dibatalkan", res))
+}
+
 func (c *kpController) Verifikasi(ctx *gin.Context) {
 	var req dto.VerifikasiRequest
 	if !bind(ctx, &req, binding.JSON) {
@@ -171,7 +187,25 @@ func (c *kpController) KirimBKD(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengiriman ke BKD tercatat", res))
 }
 
+func (c *kpController) TolakBKD(ctx *gin.Context) {
+	var req dto.TolakBKDRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.TolakBKD(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mencatat penolakan BKD", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("penolakan BKD tercatat", res))
+}
+
 func (c *kpController) UnggahSK(ctx *gin.Context) {
+	// Sebelum bind: admin yang tidak berhak mendapat 403, bukan galat isian.
+	if err := c.service.BolehCatatSK(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id")); err != nil {
+		utils.RespondError(ctx, "akses ditolak", err)
+		return
+	}
 	var req dto.SKRequest
 	if !bind(ctx, &req, binding.FormMultipart) {
 		return

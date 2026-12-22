@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/acuan"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/hitung"
 )
 
@@ -13,10 +14,11 @@ const TglFormat = "2006-01-02"
 
 type (
 	BebanItem struct {
-		Jenjang string `json:"jenjang" binding:"required,oneof=SD SMP SMA SMK"`
-		Mapel   string `json:"mapel" binding:"required,max=100"`
-		Tingkat int    `json:"tingkat" binding:"required,min=1,max=12"`
-		JP      int    `json:"jp" binding:"min=0,max=40"`
+		Jenjang string  `json:"jenjang" binding:"required,oneof=SD SMP SMA SMK"`
+		Mapel   string  `json:"mapel" binding:"required,max=100"`
+		Tingkat int     `json:"tingkat" binding:"required,min=1,max=12"`
+		JP      float64 `json:"jp" binding:"min=0,max=40"`
+		Pilihan bool    `json:"pilihan"`
 	}
 
 	// PeriodeRequest dipakai untuk membuat dan mengubah periode beserta parameternya (A1).
@@ -26,6 +28,7 @@ type (
 		TanggalBuka     string      `json:"tanggal_buka" binding:"required,datetime=2006-01-02"`
 		TanggalTutup    string      `json:"tanggal_tutup" binding:"required,datetime=2006-01-02"`
 		AcuanPeraturan  string      `json:"acuan_peraturan" binding:"max=200"`
+		DasarJP         string      `json:"dasar_jp" binding:"required,oneof=intrakurikuler total"`
 		JamWajib        int         `json:"jam_wajib" binding:"required,min=1,max=60"`
 		RasioSD         int         `json:"rasio_sd" binding:"required,min=1,max=100"`
 		RasioSMP        int         `json:"rasio_smp" binding:"required,min=1,max=100"`
@@ -50,6 +53,16 @@ type (
 	}
 	RombelRequest struct {
 		Rombel []RombelItem `json:"rombel" binding:"required,min=1,max=12,dive"`
+	}
+
+	KelompokItem struct {
+		Mapel   string `json:"mapel" binding:"required,max=100"`
+		Tingkat int    `json:"tingkat" binding:"required,min=1,max=12"`
+		Jumlah  int    `json:"jumlah" binding:"min=0,max=200"`
+	}
+	// KelompokRequest menggantikan seluruh kelompok belajar mapel pilihan sekolah.
+	KelompokRequest struct {
+		Kelompok []KelompokItem `json:"kelompok" binding:"max=300,dive"`
 	}
 
 	GuruTambahRequest struct {
@@ -82,10 +95,11 @@ type (
 
 type (
 	BebanResponse struct {
-		Jenjang string `json:"jenjang"`
-		Mapel   string `json:"mapel"`
-		Tingkat int    `json:"tingkat"`
-		JP      int    `json:"jp"`
+		Jenjang string  `json:"jenjang"`
+		Mapel   string  `json:"mapel"`
+		Tingkat int     `json:"tingkat"`
+		JP      float64 `json:"jp"`
+		Pilihan bool    `json:"pilihan"`
 	}
 
 	PeriodeResponse struct {
@@ -96,6 +110,7 @@ type (
 		TanggalBuka     string           `json:"tanggal_buka"`
 		TanggalTutup    string           `json:"tanggal_tutup"`
 		AcuanPeraturan  string           `json:"acuan_peraturan"`
+		DasarJP         string           `json:"dasar_jp"`
 		JamWajib        int              `json:"jam_wajib"`
 		RasioSD         int              `json:"rasio_sd"`
 		RasioSMP        int              `json:"rasio_smp"`
@@ -120,6 +135,17 @@ type (
 		Tingkat      int `json:"tingkat"`
 		JumlahRombel int `json:"jumlah_rombel"`
 		JumlahSiswa  int `json:"jumlah_siswa"`
+	}
+
+	KelompokResponse struct {
+		Mapel   string `json:"mapel"`
+		Tingkat int    `json:"tingkat"`
+		Jumlah  int    `json:"jumlah"`
+	}
+
+	AcuanJPResponse struct {
+		Peraturan string        `json:"peraturan"`
+		Beban     []acuan.Beban `json:"beban"`
 	}
 
 	GuruResponse struct {
@@ -158,10 +184,11 @@ type (
 		JumlahRombel int            `json:"jumlah_rombel"`
 		JumlahGuru   int            `json:"jumlah_guru"`
 
-		Rombel  []RombelResponse  `json:"rombel,omitempty"`
-		Guru    []GuruResponse    `json:"guru,omitempty"`
-		Hasil   *hitung.Hasil     `json:"hasil,omitempty"`
-		Riwayat []RiwayatResponse `json:"riwayat,omitempty"`
+		Rombel   []RombelResponse   `json:"rombel,omitempty"`
+		Kelompok []KelompokResponse `json:"kelompok,omitempty"`
+		Guru     []GuruResponse     `json:"guru,omitempty"`
+		Hasil    *hitung.Hasil      `json:"hasil,omitempty"`
+		Riwayat  []RiwayatResponse  `json:"riwayat,omitempty"`
 	}
 
 	GalatImpor struct {
@@ -191,6 +218,9 @@ type (
 	MonitoringResponse struct {
 		PeriodeID         string               `json:"periode_id"`
 		TahunAjaran       string               `json:"tahun_ajaran"`
+		AcuanPeraturan    string               `json:"acuan_peraturan"`
+		DasarJP           string               `json:"dasar_jp"`
+		JamWajib          int                  `json:"jam_wajib"`
 		TotalSekolah      int                  `json:"total_sekolah"`
 		SekolahDitetapkan int                  `json:"sekolah_ditetapkan"`
 		KekuranganGuru    int                  `json:"kekurangan_guru"`
@@ -206,13 +236,13 @@ func PeriodeFromEntity(p entities.AnjabPeriode) PeriodeResponse {
 	r := PeriodeResponse{
 		ID: p.ID.String(), SudinID: p.SudinID.String(), TahunAjaran: p.TahunAjaran,
 		Jenjang: strings.Split(p.Jenjang, ","), TanggalBuka: tgl(p.TanggalBuka), TanggalTutup: tgl(p.TanggalTutup),
-		AcuanPeraturan: p.AcuanPeraturan, JamWajib: p.JamWajib,
+		AcuanPeraturan: p.AcuanPeraturan, DasarJP: p.DasarJP, JamWajib: p.JamWajib,
 		RasioSD: p.RasioSD, RasioSMP: p.RasioSMP, RasioSMA: p.RasioSMA,
 		BatasTMTPensiun: tgl(p.BatasTMTPensiun), Terkunci: p.DibukaAt != nil, DibukaAt: p.DibukaAt,
 		CreatedAt: p.CreatedAt,
 	}
 	for _, b := range p.Beban {
-		r.Beban = append(r.Beban, BebanResponse{Jenjang: b.Jenjang, Mapel: b.Mapel, Tingkat: b.Tingkat, JP: b.JP})
+		r.Beban = append(r.Beban, BebanResponse{Jenjang: b.Jenjang, Mapel: b.Mapel, Tingkat: b.Tingkat, JP: b.JP, Pilihan: b.Pilihan})
 	}
 	return r
 }

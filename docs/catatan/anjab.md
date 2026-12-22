@@ -4,6 +4,7 @@
 
 | Metode | Path | Peran | Layar |
 |---|---|---|---|
+| GET | `/acuan-jp` | staf_sudin | A1 isi JP resmi |
 | GET | `/periode` | semua (scope Sudin) | A1 |
 | POST | `/periode` | staf_sudin | A1 |
 | GET | `/periode/:id` | semua (scope Sudin) | A1, A3 (progres) |
@@ -18,6 +19,7 @@
 | GET | `/sekolah?periode_id=&status=&kecamatan=&search=` | semua (scope sekolah) | A3 daftar, A4 |
 | GET | `/sekolah/:id` | semua (scope sekolah) | A4, A5 |
 | PUT | `/sekolah/:id/rombel` | operator_sekolah | A4 |
+| PUT | `/sekolah/:id/kelompok` | operator_sekolah | A4 kelompok belajar mapel pilihan |
 | POST | `/sekolah/:id/guru` | operator_sekolah | A4 Tambah guru |
 | PUT | `/sekolah/:id/guru/:guruId` | operator_sekolah | A4 mapel/JP riil |
 | DELETE | `/sekolah/:id/guru/:guruId` | operator_sekolah | A4 |
@@ -32,6 +34,7 @@ Setiap transisi: transaksi, `SELECT ... FOR UPDATE` dalam scope, cek status pend
 
 - `rombel_dihitung = min(jumlah_rombel, ceil(jumlah_siswa / rasio_jenjang))`; tanpa data siswa dipakai jumlah rombel apa adanya.
 - Guru mapel: `kebutuhan = ceil(Σ_tingkat rombel_dihitung × JP mapel di tingkat itu / jam_wajib)`.
+- Mapel pilihan (`beban.pilihan`): `rombel_dihitung` diganti jumlah kelompok belajar yang diisi sekolah.
 - SD guru kelas (mapel `Guru Kelas`): `kebutuhan = Σ rombel_dihitung`.
 - Tersedia = jumlah guru di daftar sekolah dengan mapel itu, kecuali guru yang TMT pensiunnya ≤ `batas_tmt_pensiun`.
   TMT pensiun = tanggal 1 bulan berikutnya setelah ulang tahun ke-60 (dari `pendidik.tanggal_lahir`). Tanpa tanggal lahir tetap dihitung.
@@ -39,7 +42,20 @@ Setiap transisi: transaksi, `SELECT ... FOR UPDATE` dalam scope, cek status pend
   versi riil memakai `mapel_riil` (bila kosong jatuh ke `mapel_sk`). Selisih = tersedia − kebutuhan; total kurang/lebih per versi.
   `perbedaan` mendaftar guru yang mapel riilnya berbeda dari SK ("Perbedaan versi berasal dari 1 guru").
 - Mapel yang ada di data guru tapi tidak punya beban JP tetap ditampilkan (kebutuhan 0, jadi kelebihan).
-- Nama mapel dicocokkan tanpa peka huruf besar/kecil dan spasi ganda.
+- Nama mapel dicocokkan per rumpun (`hitung/rumpun.go`): singkatan (IPA, PJOK, PPKn), semua agama, jenis seni/prakarya,
+  dan versi "Tingkat Lanjut" dianggap satu kebutuhan guru.
+- Karena agama digabung, pemerataan tidak merekomendasikan pemindahan guru agama: agamanya tidak bisa dipastikan cocok.
+
+## Acuan JP (Permendikdasmen No. 13 Tahun 2025, Lampiran II)
+
+- Tabel resmi SD–SMK ada di `modules/anjab/acuan`; form periode mengisinya otomatis menurut `dasar_jp` dan Sudin boleh mengubahnya.
+  Tes mencocokkan jumlah JP SMP–SMK dengan baris "Total JP" di lampiran.
+- JP mingguan = JP tahunan / 36 minggu (32 minggu untuk kelas IX dan XII), jadi SMK menghasilkan pecahan.
+- SMA kelas X: IPA dan IPS dibagi rata ke mapel penyusunnya. SMK kelas XII: program 3 tahun, PKL tidak dicantumkan.
+- Muatan lokal tidak dicantumkan (peraturan hanya memberi batas maksimum 2 JP). SMK XIII, SLB, PAUD, dan kesetaraan belum didukung.
+- Peraturan ini tidak mengatur jam wajib 24 JP, rasio siswa per rombel, atau usia pensiun; dasarnya perlu dari peraturan lain.
+- Masa pembaruan hanya bisa dibuka bila setiap tingkat punya JP mapel wajib. Sekolah SMA/SMK harus mengisi kelompok belajar
+  kelas XI–XII sebelum mengirim.
 - Rekomendasi pemerataan (A6): per mapel, sekolah dengan kekurangan terbesar dilayani dulu; sumber diutamakan dari
   kecamatan yang sama, lalu kelebihan terbesar. Hanya sekolah berstatus ditetapkan, versi riil.
 

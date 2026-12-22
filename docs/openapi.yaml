@@ -2667,6 +2667,38 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
 
   # fragmen: anjab
+  /api/anjab/acuan-jp:
+    get:
+      tags: [Analisis Jabatan]
+      summary: JP resmi per mapel (A1, staf Sudin)
+      description: Struktur kurikulum SD–SMK dari Lampiran II Permendikdasmen No. 13 Tahun 2025, per rombel per minggu.
+      responses:
+        "200":
+          description: Acuan JP
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          peraturan: { type: string, example: Permendikdasmen No. 13 Tahun 2025 }
+                          beban:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                jenjang: { type: string, enum: [SD, SMP, SMA, SMK] }
+                                mapel: { type: string }
+                                tingkat: { type: integer }
+                                jp_intrakurikuler: { type: number }
+                                jp_total: { type: number }
+                                pilihan: { type: boolean }
+        "403": { $ref: "#/components/responses/Error" }
+
   /api/anjab/periode:
     get:
       tags: [Analisis Jabatan]
@@ -3024,6 +3056,47 @@ paths:
       responses:
         "200":
           description: Rombel tersimpan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AnjabSekolah" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/anjab/sekolah/{id}/kelompok:
+    put:
+      tags: [Analisis Jabatan]
+      summary: Perbarui kelompok belajar mapel pilihan (A4, operator)
+      description: |
+        Mengganti seluruh data kelompok belajar. Hanya mapel yang ditandai `pilihan` di parameter periode yang diterima.
+        Syarat status dan tenggat sama dengan rombel.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kelompok:
+                  type: array
+                  maxItems: 300
+                  items:
+                    type: object
+                    required: [mapel, tingkat]
+                    properties:
+                      mapel: { type: string, example: Fisika }
+                      tingkat: { type: integer, example: 11 }
+                      jumlah: { type: integer, minimum: 0, maximum: 200, example: 4 }
+      responses:
+        "200":
+          description: Kelompok belajar tersimpan
           content:
             application/json:
               schema:
@@ -4796,11 +4869,12 @@ components:
         jenjang: { type: string, enum: [SD, SMP, SMA, SMK] }
         mapel: { type: string, maxLength: 100, example: IPA }
         tingkat: { type: integer, minimum: 1, maximum: 12, example: 7, description: "SD 1–6, SMP 7–9, SMA/SMK 10–12" }
-        jp: { type: integer, minimum: 0, maximum: 40, example: 5, description: JP per rombel per minggu }
+        jp: { type: number, minimum: 0, maximum: 40, example: 2.5, description: "JP per rombel per minggu, dibulatkan dua desimal" }
+        pilihan: { type: boolean, default: false, description: "Mapel pilihan: dikalikan jumlah kelompok belajar, bukan rombel" }
 
     AnjabPeriodeRequest:
       type: object
-      required: [tahun_ajaran, jenjang, tanggal_buka, tanggal_tutup, jam_wajib, rasio_sd, rasio_smp, rasio_sma, batas_tmt_pensiun]
+      required: [tahun_ajaran, jenjang, tanggal_buka, tanggal_tutup, dasar_jp, jam_wajib, rasio_sd, rasio_smp, rasio_sma, batas_tmt_pensiun]
       properties:
         tahun_ajaran: { type: string, pattern: "^[0-9]{4}/[0-9]{4}$", example: 2026/2027 }
         jenjang:
@@ -4811,6 +4885,10 @@ components:
         tanggal_buka: { type: string, format: date, example: "2026-11-17" }
         tanggal_tutup: { type: string, format: date, example: "2026-12-05" }
         acuan_peraturan: { type: string, maxLength: 200, example: Pergub DKI No. 00 Tahun 2026 }
+        dasar_jp:
+          type: string
+          enum: [intrakurikuler, total]
+          description: "Dasar JP periode; total = intrakurikuler + kokurikuler. Kosong di respons periode lama."
         jam_wajib: { type: integer, minimum: 1, maximum: 60, example: 24, description: JP wajib mengajar per minggu }
         rasio_sd: { type: integer, minimum: 1, maximum: 100, example: 28, description: Siswa per rombel SD }
         rasio_smp: { type: integer, minimum: 1, maximum: 100, example: 32 }

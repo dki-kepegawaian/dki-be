@@ -84,10 +84,10 @@ func TestHitungSMP(t *testing.T) {
 	p := Param{
 		Jenjang: "SMP", JamWajib: 24, Rasio: 32, BatasTMTPensiun: *tgl("2027-07-31"),
 		Beban: []BebanInput{
-			{"IPA", 7, 5}, {"IPA", 8, 5}, {"IPA", 9, 5},
-			{"Bahasa Indonesia", 7, 6}, {"Bahasa Indonesia", 8, 6}, {"Bahasa Indonesia", 9, 6},
-			{"PJOK", 7, 3}, {"PJOK", 8, 3}, {"PJOK", 9, 3},
-			{"Prakarya", 7, 2}, {"Prakarya", 8, 2}, {"Prakarya", 9, 2},
+			{"IPA", 7, 5, false}, {"IPA", 8, 5, false}, {"IPA", 9, 5, false},
+			{"Bahasa Indonesia", 7, 6, false}, {"Bahasa Indonesia", 8, 6, false}, {"Bahasa Indonesia", 9, 6, false},
+			{"PJOK", 7, 3, false}, {"PJOK", 8, 3, false}, {"PJOK", 9, 3, false},
+			{"Prakarya", 7, 2, false}, {"Prakarya", 8, 2, false}, {"Prakarya", 9, 2, false},
 		},
 	}
 	rombel := []RombelInput{{9, 3, 96}, {7, 3, 96}, {8, 3, 96}}
@@ -97,9 +97,9 @@ func TestHitungSMP(t *testing.T) {
 		{Nama: "C", MapelSK: "ipa ", MapelRiil: ""},                                    // riil kosong → pakai SK
 		{Nama: "D", MapelSK: "Bahasa Indonesia", MapelRiil: "Prakarya"},
 		{Nama: "E", MapelSK: "PJOK", MapelRiil: "PJOK", TanggalLahir: tgl("1990-01-01")},
-		{Nama: "F", MapelSK: "Seni Budaya", MapelRiil: "Seni Budaya"},
+		{Nama: "F", MapelSK: "Bimbingan dan Konseling", MapelRiil: "Bimbingan dan Konseling"},
 	}
-	h := Sekolah(p, rombel, guru)
+	h := Sekolah(p, rombel, nil, guru)
 
 	if h.GuruTotal != 6 || h.GuruDihitung != 5 || h.GuruPensiun != 1 {
 		t.Errorf("guru total/dihitung/pensiun = %d/%d/%d", h.GuruTotal, h.GuruDihitung, h.GuruPensiun)
@@ -117,7 +117,7 @@ func TestHitungSMP(t *testing.T) {
 	cek(t, h.SK, "Prakarya", 1, 0)
 	cek(t, h.Riil, "Prakarya", 1, 1)
 	// Mapel tanpa beban tetap tampil sebagai kelebihan
-	cek(t, h.SK, "Seni Budaya", 0, 1)
+	cek(t, h.SK, "Bimbingan dan Konseling", 0, 1)
 
 	if h.SK.Kurang != 4 || h.SK.Lebih != 1 {
 		t.Errorf("SK kurang/lebih = %d/%d, want 4/1", h.SK.Kurang, h.SK.Lebih)
@@ -136,7 +136,7 @@ func TestHitungSMP(t *testing.T) {
 func TestHitungSDGuruKelas(t *testing.T) {
 	p := Param{
 		Jenjang: "SD", JamWajib: 24, Rasio: 28, BatasTMTPensiun: *tgl("2027-07-31"),
-		Beban: []BebanInput{{"PJOK", 1, 4}, {"PJOK", 2, 4}},
+		Beban: []BebanInput{{"PJOK", 1, 4, false}, {"PJOK", 2, 4, false}},
 	}
 	rombel := []RombelInput{{1, 2, 56}, {2, 3, 56}} // tingkat 2: ceil(56/28)=2 rombel dihitung
 	guru := []GuruInput{
@@ -144,7 +144,7 @@ func TestHitungSDGuruKelas(t *testing.T) {
 		{Nama: "b", MapelSK: "guru kelas", MapelRiil: "Guru Kelas"},
 		{Nama: "c", MapelSK: "PJOK", MapelRiil: "PJOK"},
 	}
-	h := Sekolah(p, rombel, guru)
+	h := Sekolah(p, rombel, nil, guru)
 	cek(t, h.SK, MapelGuruKelas, 4, 2)
 	cek(t, h.SK, "PJOK", 1, 1) // (2+2) × 4 = 16 / 24 → 1
 	if h.SK.Mapel[0].Mapel != MapelGuruKelas {
@@ -156,7 +156,7 @@ func TestHitungSDGuruKelas(t *testing.T) {
 }
 
 func TestHitungKosong(t *testing.T) {
-	h := Sekolah(Param{Jenjang: "SMA", JamWajib: 24}, nil, nil)
+	h := Sekolah(Param{Jenjang: "SMA", JamWajib: 24}, nil, nil, nil)
 	if h.SK.Mapel == nil || len(h.SK.Mapel) != 0 || h.Perbedaan == nil || h.Rombel == nil {
 		t.Errorf("hasil kosong harus slice kosong, bukan nil: %+v", h)
 	}
@@ -193,5 +193,49 @@ func TestRekomendasikan(t *testing.T) {
 	}
 	if got[1].Dari.Jumlah != 2 || got[1].Ke.Jumlah != 3 {
 		t.Errorf("jumlah lebih/kurang awal salah: %+v", got[1])
+	}
+}
+
+func TestMapelPilihanDanPecahan(t *testing.T) {
+	p := Param{
+		Jenjang: "SMA", JamWajib: 24, Rasio: 36,
+		Beban: []BebanInput{
+			{"Matematika", 11, 3, false}, {"Matematika Tingkat Lanjut", 11, 5, true},
+			{"Fisika", 11, 5, true}, {"Bahasa Korea", 11, 5, true}, {"Pancasila", 11, 1.5, false},
+		},
+	}
+	kelompok := []KelompokInput{{"matematika tingkat  lanjut", 11, 5}, {"Fisika", 11, 4}, {"Fisika", 12, 9}}
+	h := Sekolah(p, []RombelInput{{11, 8, 288}}, kelompok, []GuruInput{{MapelSK: "MTK"}})
+	cek(t, h.SK, "Matematika", 3, 1) // 8 × 3 + 5 × 5 = 49 / 24
+	cek(t, h.SK, "Fisika", 1, 0)     // 4 × 5 = 20 / 24, bukan 8 rombel × 5
+	cek(t, h.SK, "Pancasila", 1, 0)  // 8 × 1,5 = 12 / 24
+	if _, ada := baris(h.SK, "Bahasa Korea"); ada {
+		t.Error("mapel pilihan yang tidak dibuka tidak boleh menambah kebutuhan")
+	}
+}
+
+func TestKunciRumpun(t *testing.T) {
+	sama := [][2]string{
+		{"IPA", "Ilmu Pengetahuan Alam"}, {"PJOK", "Pendidikan Jasmani, Olahraga, dan Kesehatan"},
+		{"Pendidikan Agama Islam dan Budi Pekerti", "Pendidikan Agama dan Budi Pekerti"},
+		{"Seni Rupa", "Seni, Budaya, dan Prakarya"}, {"PPKn", "Pendidikan Pancasila"},
+	}
+	for _, c := range sama {
+		if KunciRumpun(c[0]) != KunciRumpun(c[1]) {
+			t.Errorf("%q dan %q harus satu rumpun", c[0], c[1])
+		}
+	}
+	if KunciRumpun("Prakarya dan Kewirausahaan") == KunciRumpun("Prakarya") || KunciRumpun("IPA") == KunciRumpun("IPS") {
+		t.Error("mapel berbeda tidak boleh digabung")
+	}
+}
+
+func TestRekomendasiLewatiAgama(t *testing.T) {
+	got := Rekomendasikan([]SekolahSelisih{
+		{SekolahID: "1", Mapel: []BarisMapel{{Mapel: "Pendidikan Agama Islam", Selisih: 1}}},
+		{SekolahID: "2", Mapel: []BarisMapel{{Mapel: "Pendidikan Agama Kristen", Selisih: -1}}},
+	})
+	if len(got) != 0 {
+		t.Errorf("agama tidak boleh dipasangkan: %+v", got)
 	}
 }

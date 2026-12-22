@@ -27,6 +27,8 @@ func (s *anjabService) LaporanPDF(ctx context.Context, actor entities.User, id s
 	pdf.SetFont("Helvetica", "", 10)
 	pdf.CellFormat(0, 6, tr(fmt.Sprintf("%d dari %d sekolah ditetapkan · kekurangan %d guru · kelebihan %d guru · dicetak %s",
 		m.SekolahDitetapkan, m.TotalSekolah, m.KekuranganGuru, m.KelebihanGuru, time.Now().Format("02-01-2006 15:04"))), "", 1, "L", false, 0, "")
+	pdf.MultiCell(0, 6, tr(fmt.Sprintf("Acuan: %s · dasar JP: %s · jam wajib %d JP per minggu",
+		m.AcuanPeraturan, labelDasarJP[m.DasarJP], m.JamWajib)), "", "L", false)
 
 	tabel := func(judul string, head []string, w []float64, baris [][]string) {
 		pdf.Ln(4)

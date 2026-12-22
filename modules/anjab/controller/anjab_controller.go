@@ -17,6 +17,7 @@ import (
 const mimeXLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 type AnjabController interface {
+	AcuanJP(ctx *gin.Context)
 	DaftarPeriode(ctx *gin.Context)
 	BuatPeriode(ctx *gin.Context)
 	DetailPeriode(ctx *gin.Context)
@@ -33,6 +34,7 @@ type AnjabController interface {
 	Daftar(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	UbahRombel(ctx *gin.Context)
+	UbahKelompok(ctx *gin.Context)
 	TambahGuru(ctx *gin.Context)
 	UbahGuru(ctx *gin.Context)
 	HapusGuru(ctx *gin.Context)
@@ -63,6 +65,10 @@ func ok(ctx *gin.Context, status int, pesan string, data any) {
 func unduh(ctx *gin.Context, data []byte, nama string) {
 	ctx.Header("Content-Disposition", `attachment; filename="`+nama+`"`)
 	ctx.Data(http.StatusOK, mimeXLSX, data)
+}
+
+func (c *anjabController) AcuanJP(ctx *gin.Context) {
+	ok(ctx, http.StatusOK, "berhasil mengambil acuan JP", c.service.AcuanJP())
 }
 
 func (c *anjabController) DaftarPeriode(ctx *gin.Context) {
@@ -236,6 +242,19 @@ func (c *anjabController) UbahRombel(ctx *gin.Context) {
 		return
 	}
 	ok(ctx, http.StatusOK, "rombel tersimpan", res)
+}
+
+func (c *anjabController) UbahKelompok(ctx *gin.Context) {
+	var req dto.KelompokRequest
+	if !bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.UbahKelompok(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal menyimpan kelompok belajar", err)
+		return
+	}
+	ok(ctx, http.StatusOK, "kelompok belajar tersimpan", res)
 }
 
 func (c *anjabController) TambahGuru(ctx *gin.Context) {

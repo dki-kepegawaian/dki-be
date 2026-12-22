@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/acuan"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/hitung"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/repository"
@@ -30,6 +32,7 @@ var (
 )
 
 type AnjabService interface {
+	AcuanJP() dto.AcuanJPResponse
 	BuatPeriode(ctx context.Context, actor entities.User, req dto.PeriodeRequest) (dto.PeriodeResponse, error)
 	UbahPeriode(ctx context.Context, actor entities.User, id string, req dto.PeriodeRequest) (dto.PeriodeResponse, error)
 	DaftarPeriode(ctx context.Context, actor entities.User, offset, limit int) ([]dto.PeriodeResponse, int64, error)
@@ -46,6 +49,7 @@ type AnjabService interface {
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.AnjabSekolahResponse, int64, error)
 	Detail(ctx context.Context, actor entities.User, id string) (dto.AnjabSekolahResponse, error)
 	UbahRombel(ctx context.Context, actor entities.User, id string, req dto.RombelRequest) (dto.AnjabSekolahResponse, error)
+	UbahKelompok(ctx context.Context, actor entities.User, id string, req dto.KelompokRequest) (dto.AnjabSekolahResponse, error)
 	TambahGuru(ctx context.Context, actor entities.User, id string, req dto.GuruTambahRequest) (dto.AnjabSekolahResponse, error)
 	UbahGuru(ctx context.Context, actor entities.User, id, guruID string, req dto.GuruUbahRequest) (dto.AnjabSekolahResponse, error)
 	HapusGuru(ctx context.Context, actor entities.User, id, guruID string) (dto.AnjabSekolahResponse, error)
@@ -146,17 +150,41 @@ func isiPeriode(p *entities.AnjabPeriode, req dto.PeriodeRequest) ([]entities.An
 			return nil, utils.ErrBadRequest(fmt.Sprintf("beban ke-%d: %s %s tingkat %d ganda", i+1, b.Jenjang, mapel, b.Tingkat))
 		}
 		seen[k] = true
-		beban = append(beban, entities.AnjabBeban{PeriodeID: p.ID, Jenjang: b.Jenjang, Mapel: mapel, Tingkat: b.Tingkat, JP: b.JP})
+		beban = append(beban, entities.AnjabBeban{PeriodeID: p.ID, Jenjang: b.Jenjang, Mapel: mapel, Tingkat: b.Tingkat, JP: math.Round(b.JP*100) / 100, Pilihan: b.Pilihan})
 	}
 
 	p.TahunAjaran = req.TahunAjaran
 	p.Jenjang = strings.Join(jenjang, ",")
 	p.TanggalBuka, p.TanggalTutup = buka, tutup
 	p.AcuanPeraturan = strings.TrimSpace(req.AcuanPeraturan)
+	p.DasarJP = req.DasarJP
 	p.JamWajib = req.JamWajib
 	p.RasioSD, p.RasioSMP, p.RasioSMA = req.RasioSD, req.RasioSMP, req.RasioSMA
 	p.BatasTMTPensiun = parseTgl(req.BatasTMTPensiun)
 	return beban, nil
+}
+
+func (s *anjabService) AcuanJP() dto.AcuanJPResponse {
+	return dto.AcuanJPResponse{Peraturan: acuan.Peraturan, Beban: acuan.Daftar()}
+}
+
+// tingkatTanpaBeban mencari tingkat yang belum punya JP mapel wajib. Bila dibiarkan,
+// kebutuhan gurunya nol dan semua guru di sana terbaca berlebih.
+func tingkatTanpaBeban(p entities.AnjabPeriode) string {
+	ada := map[string]bool{}
+	for _, b := range p.Beban {
+		if b.JP > 0 && !b.Pilihan {
+			ada[fmt.Sprintf("%s|%d", b.Jenjang, b.Tingkat)] = true
+		}
+	}
+	for _, j := range jenjangPeriode(p) {
+		for t := rentangTingkat[j][0]; t <= rentangTingkat[j][1]; t++ {
+			if !ada[fmt.Sprintf("%s|%d", j, t)] {
+				return fmt.Sprintf("%s kelas %d", j, t)
+			}
+		}
+	}
+	return ""
 }
 
 func (s *anjabService) BuatPeriode(ctx context.Context, actor entities.User, req dto.PeriodeRequest) (dto.PeriodeResponse, error) {
@@ -275,8 +303,8 @@ func (s *anjabService) BukaPembaruan(ctx context.Context, actor entities.User, i
 		if p.DibukaAt != nil {
 			return utils.ErrConflict("masa pembaruan periode ini sudah dibuka")
 		}
-		if len(p.Beban) == 0 {
-			return utils.ErrBadRequest("isi beban JP per mapel sebelum membuka masa pembaruan")
+		if t := tingkatTanpaBeban(p); t != "" {
+			return utils.ErrBadRequest("beban JP mapel wajib " + t + " belum diisi; lengkapi sebelum membuka masa pembaruan")
 		}
 		if hariIni() > p.TanggalTutup.Format(dto.TglFormat) {
 			return utils.ErrBadRequest("tanggal tutup pembaruan sudah lewat; ubah periode dulu")
@@ -387,7 +415,7 @@ func paramHitung(p entities.AnjabPeriode, jenjang string) hitung.Param {
 	hp := hitung.Param{Jenjang: jenjang, JamWajib: p.JamWajib, Rasio: rasio, BatasTMTPensiun: p.BatasTMTPensiun}
 	for _, b := range p.Beban {
 		if b.Jenjang == jenjang {
-			hp.Beban = append(hp.Beban, hitung.BebanInput{Mapel: b.Mapel, Tingkat: b.Tingkat, JP: b.JP})
+			hp.Beban = append(hp.Beban, hitung.BebanInput{Mapel: b.Mapel, Tingkat: b.Tingkat, JP: b.JP, Pilihan: b.Pilihan})
 		}
 	}
 	return hp
@@ -405,6 +433,10 @@ func hasilSekolah(a entities.AnjabSekolah) (hitung.Hasil, error) {
 	for _, r := range a.Rombel {
 		rombel = append(rombel, hitung.RombelInput{Tingkat: r.Tingkat, JumlahRombel: r.JumlahRombel, JumlahSiswa: r.JumlahSiswa})
 	}
+	kelompok := make([]hitung.KelompokInput, 0, len(a.Kelompok))
+	for _, k := range a.Kelompok {
+		kelompok = append(kelompok, hitung.KelompokInput{Mapel: k.Mapel, Tingkat: k.Tingkat, Jumlah: k.Jumlah})
+	}
 	guru := make([]hitung.GuruInput, 0, len(a.Guru))
 	for _, g := range a.Guru {
 		in := hitung.GuruInput{MapelSK: g.MapelSK, MapelRiil: g.MapelRiil}
@@ -413,7 +445,7 @@ func hasilSekolah(a entities.AnjabSekolah) (hitung.Hasil, error) {
 		}
 		guru = append(guru, in)
 	}
-	return hitung.Sekolah(paramHitung(*a.Periode, a.Sekolah.Jenjang), rombel, guru), nil
+	return hitung.Sekolah(paramHitung(*a.Periode, a.Sekolah.Jenjang), rombel, kelompok, guru), nil
 }
 
 func detailResponse(a entities.AnjabSekolah) (dto.AnjabSekolahResponse, error) {
@@ -425,6 +457,9 @@ func detailResponse(a entities.AnjabSekolah) (dto.AnjabSekolahResponse, error) {
 	res.Rombel = []dto.RombelResponse{}
 	for _, r := range a.Rombel {
 		res.Rombel = append(res.Rombel, dto.RombelResponse{Tingkat: r.Tingkat, JumlahRombel: r.JumlahRombel, JumlahSiswa: r.JumlahSiswa})
+	}
+	for _, k := range a.Kelompok {
+		res.Kelompok = append(res.Kelompok, dto.KelompokResponse{Mapel: k.Mapel, Tingkat: k.Tingkat, Jumlah: k.Jumlah})
 	}
 	res.Guru = []dto.GuruResponse{}
 	for _, g := range a.Guru {
@@ -535,6 +570,56 @@ func (s *anjabService) UbahRombel(ctx context.Context, actor entities.User, id s
 	})
 }
 
+// UbahKelompok menyimpan jumlah kelompok belajar mapel pilihan; hanya mapel pilihan di parameter periode yang diterima.
+func (s *anjabService) UbahKelompok(ctx context.Context, actor entities.User, id string, req dto.KelompokRequest) (dto.AnjabSekolahResponse, error) {
+	return s.ubahData(ctx, actor, id, "anjab.ubah_kelompok", func(tx *gorm.DB, a entities.AnjabSekolah) error {
+		kunci := func(mapel string, tingkat int) string { return fmt.Sprintf("%s|%d", hitung.KunciMapel(mapel), tingkat) }
+		pilihan := map[string]string{}
+		for _, b := range a.Periode.Beban {
+			if b.Pilihan && b.Jenjang == a.Sekolah.Jenjang {
+				pilihan[kunci(b.Mapel, b.Tingkat)] = b.Mapel
+			}
+		}
+		seen := map[string]bool{}
+		var rows []entities.AnjabKelompok
+		for _, x := range req.Kelompok {
+			k := kunci(x.Mapel, x.Tingkat)
+			mapel, ok := pilihan[k]
+			if !ok {
+				return utils.ErrBadRequest(fmt.Sprintf("%s kelas %d bukan mapel pilihan di periode ini", x.Mapel, x.Tingkat))
+			}
+			if seen[k] {
+				return utils.ErrBadRequest(fmt.Sprintf("%s kelas %d ganda", mapel, x.Tingkat))
+			}
+			seen[k] = true
+			if x.Jumlah > 0 {
+				rows = append(rows, entities.AnjabKelompok{Mapel: mapel, Tingkat: x.Tingkat, Jumlah: x.Jumlah})
+			}
+		}
+		return s.repo.ReplaceKelompok(ctx, tx, a, rows)
+	})
+}
+
+// tingkatTanpaKelompok: siswa SMA/SMK kelas XI–XII pasti mengambil mapel pilihan, jadi tingkat
+// yang punya rombel tetapi tanpa kelompok belajar berarti datanya belum diisi (0 bila lengkap).
+func tingkatTanpaKelompok(a entities.AnjabSekolah) int {
+	ada := map[int]bool{}
+	for _, k := range a.Kelompok {
+		ada[k.Tingkat] = true
+	}
+	for _, r := range a.Rombel {
+		if r.Tingkat < 11 || r.JumlahRombel == 0 || ada[r.Tingkat] {
+			continue
+		}
+		for _, b := range a.Periode.Beban {
+			if b.Pilihan && b.JP > 0 && b.Jenjang == a.Sekolah.Jenjang && b.Tingkat == r.Tingkat {
+				return r.Tingkat
+			}
+		}
+	}
+	return 0
+}
+
 func rapikan(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func (s *anjabService) TambahGuru(ctx context.Context, actor entities.User, id string, req dto.GuruTambahRequest) (dto.AnjabSekolahResponse, error) {
@@ -621,6 +706,9 @@ func (s *anjabService) Kirim(ctx context.Context, actor entities.User, id string
 		}
 		if len(d.Guru) == 0 {
 			return utils.ErrBadRequest("daftar guru masih kosong")
+		}
+		if t := tingkatTanpaKelompok(d); t != 0 {
+			return utils.ErrBadRequest(fmt.Sprintf("isi jumlah kelompok belajar mapel pilihan kelas %d sebelum mengirim", t))
 		}
 
 		now := time.Now()

@@ -18,13 +18,15 @@ const (
 // AnjabPeriode adalah satu periode analisis jabatan milik satu Sudin (A1).
 // Parameter perhitungan terkunci setelah DibukaAt terisi (A3).
 type AnjabPeriode struct {
-	ID              uuid.UUID  `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
-	SudinID         uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:uq_anjab_periode_sudin_tahun" json:"sudin_id"`
-	TahunAjaran     string     `gorm:"type:varchar(9);not null;uniqueIndex:uq_anjab_periode_sudin_tahun" json:"tahun_ajaran"`
-	Jenjang         string     `gorm:"type:varchar(30);not null" json:"jenjang"` // dipisah koma, mis. "SD,SMP"
-	TanggalBuka     time.Time  `gorm:"type:date;not null" json:"tanggal_buka"`
-	TanggalTutup    time.Time  `gorm:"type:date;not null" json:"tanggal_tutup"`
-	AcuanPeraturan  string     `gorm:"type:varchar(200)" json:"acuan_peraturan"`
+	ID             uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	SudinID        uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:uq_anjab_periode_sudin_tahun" json:"sudin_id"`
+	TahunAjaran    string    `gorm:"type:varchar(9);not null;uniqueIndex:uq_anjab_periode_sudin_tahun" json:"tahun_ajaran"`
+	Jenjang        string    `gorm:"type:varchar(30);not null" json:"jenjang"` // dipisah koma, mis. "SD,SMP"
+	TanggalBuka    time.Time `gorm:"type:date;not null" json:"tanggal_buka"`
+	TanggalTutup   time.Time `gorm:"type:date;not null" json:"tanggal_tutup"`
+	AcuanPeraturan string    `gorm:"type:varchar(200)" json:"acuan_peraturan"`
+	// DasarJP: "intrakurikuler" atau "total"; kosong untuk periode yang dibuat sebelum kolom ini ada.
+	DasarJP         string     `gorm:"column:dasar_jp;type:varchar(20);not null;default:''" json:"dasar_jp"`
 	JamWajib        int        `gorm:"not null" json:"jam_wajib"`
 	RasioSD         int        `gorm:"column:rasio_sd;not null" json:"rasio_sd"`
 	RasioSMP        int        `gorm:"column:rasio_smp;not null" json:"rasio_smp"`
@@ -56,7 +58,8 @@ type AnjabBeban struct {
 	Jenjang   string    `gorm:"type:varchar(10);not null;uniqueIndex:uq_anjab_beban" json:"jenjang"`
 	Mapel     string    `gorm:"type:varchar(100);not null;uniqueIndex:uq_anjab_beban" json:"mapel"`
 	Tingkat   int       `gorm:"not null;uniqueIndex:uq_anjab_beban" json:"tingkat"`
-	JP        int       `gorm:"column:jp;not null" json:"jp"`
+	JP        float64   `gorm:"column:jp;type:numeric(5,2);not null" json:"jp"`
+	Pilihan   bool      `gorm:"not null;default:false" json:"pilihan"` // dihitung per kelompok belajar
 
 	Periode *AnjabPeriode `gorm:"foreignKey:PeriodeID;constraint:OnDelete:CASCADE" json:"-"`
 }
@@ -85,11 +88,12 @@ type AnjabSekolah struct {
 	// Hasil hitungan (JSON) yang dibekukan saat ditetapkan.
 	Hasil string `gorm:"type:text" json:"-"`
 
-	Periode *AnjabPeriode  `gorm:"foreignKey:PeriodeID;constraint:OnDelete:RESTRICT" json:"-"`
-	Sekolah *Sekolah       `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"-"`
-	Rombel  []AnjabRombel  `gorm:"foreignKey:AnjabSekolahID" json:"-"`
-	Guru    []AnjabGuru    `gorm:"foreignKey:AnjabSekolahID" json:"-"`
-	Riwayat []AnjabRiwayat `gorm:"foreignKey:AnjabSekolahID" json:"-"`
+	Periode  *AnjabPeriode   `gorm:"foreignKey:PeriodeID;constraint:OnDelete:RESTRICT" json:"-"`
+	Sekolah  *Sekolah        `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"-"`
+	Rombel   []AnjabRombel   `gorm:"foreignKey:AnjabSekolahID" json:"-"`
+	Kelompok []AnjabKelompok `gorm:"foreignKey:AnjabSekolahID" json:"-"`
+	Guru     []AnjabGuru     `gorm:"foreignKey:AnjabSekolahID" json:"-"`
+	Riwayat  []AnjabRiwayat  `gorm:"foreignKey:AnjabSekolahID" json:"-"`
 
 	Timestamp
 }
@@ -120,6 +124,26 @@ func (AnjabRombel) TableName() string { return "anjab_rombel" }
 func (r *AnjabRombel) BeforeCreate(_ *gorm.DB) error {
 	if r.ID == uuid.Nil {
 		r.ID = uuid.New()
+	}
+	return nil
+}
+
+// AnjabKelompok: jumlah kelompok belajar yang dibuka sekolah untuk satu mapel pilihan di satu tingkat.
+type AnjabKelompok struct {
+	ID             uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	AnjabSekolahID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:uq_anjab_kelompok" json:"anjab_sekolah_id"`
+	Mapel          string    `gorm:"type:varchar(100);not null;uniqueIndex:uq_anjab_kelompok" json:"mapel"`
+	Tingkat        int       `gorm:"not null;uniqueIndex:uq_anjab_kelompok" json:"tingkat"`
+	Jumlah         int       `gorm:"not null" json:"jumlah"`
+
+	AnjabSekolah *AnjabSekolah `gorm:"foreignKey:AnjabSekolahID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (AnjabKelompok) TableName() string { return "anjab_kelompok" }
+
+func (k *AnjabKelompok) BeforeCreate(_ *gorm.DB) error {
+	if k.ID == uuid.Nil {
+		k.ID = uuid.New()
 	}
 	return nil
 }

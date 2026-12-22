@@ -28,6 +28,7 @@ func Migrate(db *gorm.DB) error {
 		&entities.AnjabBeban{},
 		&entities.AnjabSekolah{},
 		&entities.AnjabRombel{},
+		&entities.AnjabKelompok{},
 		&entities.AnjabGuru{},
 		&entities.AnjabRiwayat{},
 		&entities.Pensiun{},

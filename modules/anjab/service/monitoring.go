@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/acuan"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/hitung"
 	"github.com/xuri/excelize/v2"
@@ -27,7 +28,8 @@ func (s *anjabService) Monitoring(ctx context.Context, actor entities.User, id, 
 	sort.Slice(semua, func(i, j int) bool { return semua[i].Sekolah.Nama < semua[j].Sekolah.Nama })
 
 	res := dto.MonitoringResponse{
-		PeriodeID: p.ID.String(), TahunAjaran: p.TahunAjaran, TotalSekolah: len(semua),
+		PeriodeID: p.ID.String(), TahunAjaran: p.TahunAjaran,
+		AcuanPeraturan: p.AcuanPeraturan, DasarJP: p.DasarJP, JamWajib: p.JamWajib, TotalSekolah: len(semua),
 		Sekolah: []dto.MonitoringSekolah{},
 	}
 	var selisih []hitung.SekolahSelisih
@@ -55,6 +57,12 @@ func (s *anjabService) Monitoring(ctx context.Context, actor entities.User, id, 
 		}
 	}
 	return res, nil
+}
+
+var labelDasarJP = map[string]string{
+	acuan.DasarIntrakurikuler: "intrakurikuler",
+	acuan.DasarTotal:          "intrakurikuler + kokurikuler",
+	"":                        "tidak dicatat",
 }
 
 func (s *anjabService) MonitoringExcel(ctx context.Context, actor entities.User, id string) ([]byte, string, error) {
@@ -91,6 +99,18 @@ func (s *anjabService) MonitoringExcel(ctx context.Context, actor entities.User,
 			sama = "Ya"
 		}
 		if err := tulis(saran, i+2, []any{r.Mapel, r.Dari.Nama, r.Dari.Jumlah, r.Dari.Kecamatan, r.Ke.Nama, r.Ke.Jumlah, r.Ke.Kecamatan, r.Jumlah, sama}); err != nil {
+			return nil, "", err
+		}
+	}
+	const param = "Parameter"
+	if _, err := f.NewSheet(param); err != nil {
+		return nil, "", err
+	}
+	for i, r := range [][]any{
+		{"Tahun ajaran", m.TahunAjaran}, {"Acuan peraturan", m.AcuanPeraturan},
+		{"Dasar JP", labelDasarJP[m.DasarJP]}, {"Jam wajib mengajar (JP/minggu)", m.JamWajib},
+	} {
+		if err := tulis(param, i+1, r); err != nil {
 			return nil, "", err
 		}
 	}

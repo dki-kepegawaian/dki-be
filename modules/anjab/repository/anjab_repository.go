@@ -40,6 +40,7 @@ type AnjabRepository interface {
 	Hitungan(ctx context.Context, ids []uuid.UUID) (rombel map[uuid.UUID]int, guru map[uuid.UUID]int, err error)
 
 	ReplaceRombel(ctx context.Context, tx *gorm.DB, a entities.AnjabSekolah, rows []entities.AnjabRombel) error
+	ReplaceKelompok(ctx context.Context, tx *gorm.DB, a entities.AnjabSekolah, rows []entities.AnjabKelompok) error
 	GetGuru(ctx context.Context, tx *gorm.DB, anjabSekolahID uuid.UUID, id string) (entities.AnjabGuru, error)
 	SaveGuru(ctx context.Context, tx *gorm.DB, g *entities.AnjabGuru) error
 	DeleteGuru(ctx context.Context, tx *gorm.DB, g entities.AnjabGuru) error
@@ -205,6 +206,7 @@ func (r *anjabRepository) GetDetail(ctx context.Context, tx *gorm.DB, actor enti
 		Scopes(akses.Scope(actor, "anjab_sekolah.sekolah_id")).
 		Preload("Sekolah").Preload("Periode").Preload("Periode.Beban", bebanUrut).
 		Preload("Rombel", func(db *gorm.DB) *gorm.DB { return db.Order("tingkat") }).
+		Preload("Kelompok", func(db *gorm.DB) *gorm.DB { return db.Order("mapel, tingkat") }).
 		Preload("Guru", func(db *gorm.DB) *gorm.DB { return db.Order("created_at") }).Preload("Guru.Pendidik").
 		Preload("Riwayat", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("Riwayat.Pengguna").
@@ -291,6 +293,20 @@ func (r *anjabRepository) ReplaceRombel(ctx context.Context, tx *gorm.DB, a enti
 	}
 	for i := range rows {
 		rows[i].AnjabSekolahID, rows[i].SekolahID = a.ID, a.SekolahID
+	}
+	return db.Omit(clause.Associations).Create(&rows).Error
+}
+
+func (r *anjabRepository) ReplaceKelompok(ctx context.Context, tx *gorm.DB, a entities.AnjabSekolah, rows []entities.AnjabKelompok) error {
+	db := r.tx(tx).WithContext(ctx)
+	if err := db.Where("anjab_sekolah_id = ?", a.ID).Delete(&entities.AnjabKelompok{}).Error; err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	for i := range rows {
+		rows[i].AnjabSekolahID = a.ID
 	}
 	return db.Omit(clause.Associations).Create(&rows).Error
 }

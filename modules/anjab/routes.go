@@ -23,6 +23,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r := server.Group("/api/anjab", middlewares.Authenticate(jwt))
 
 	// Periode & parameter (A1–A3, A6)
+	r.GET("/acuan-jp", staf, c.AcuanJP)
 	r.GET("/periode", semua, c.DaftarPeriode)
 	r.GET("/periode/:id", semua, c.DetailPeriode)
 	r.POST("/periode", staf, c.BuatPeriode)
@@ -40,6 +41,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r.GET("/sekolah", semua, c.Daftar)
 	r.GET("/sekolah/:id", semua, c.Detail)
 	r.PUT("/sekolah/:id/rombel", operator, c.UbahRombel)
+	r.PUT("/sekolah/:id/kelompok", operator, c.UbahKelompok)
 	r.POST("/sekolah/:id/guru", operator, c.TambahGuru)
 	r.PUT("/sekolah/:id/guru/:guruId", operator, c.UbahGuru)
 	r.DELETE("/sekolah/:id/guru/:guruId", operator, c.HapusGuru)

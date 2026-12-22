@@ -1,6 +1,7 @@
 package hitung
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -19,7 +20,14 @@ type (
 	BebanInput struct {
 		Mapel   string
 		Tingkat int
-		JP      int
+		JP      float64
+		Pilihan bool // dikalikan jumlah kelompok belajar, bukan rombel
+	}
+	// KelompokInput: jumlah kelompok belajar yang dibuka sekolah untuk satu mapel pilihan di satu tingkat.
+	KelompokInput struct {
+		Mapel   string
+		Tingkat int
+		Jumlah  int
 	}
 	RombelInput struct {
 		Tingkat      int
@@ -117,11 +125,12 @@ func KunciMapel(s string) string {
 // Sekolah menghitung kebutuhan dan ketersediaan guru per mapel.
 //
 //	kebutuhan mapel   = ceil(Σ_tingkat rombel_dihitung × JP mapel tingkat itu / jam wajib)
+//	mapel pilihan      = jumlah kelompok belajar × JP (tidak semua rombel mengambil mapel yang sama)
 //	kebutuhan guru kelas (SD) = Σ rombel_dihitung
 //	tersedia          = guru dihitung (bukan pensiun ≤ batas) dengan mapel itu
 //
 // Versi SK memakai mapel SK, versi riil memakai mapel riil (mapel SK bila riil kosong).
-func Sekolah(p Param, rombel []RombelInput, guru []GuruInput) Hasil {
+func Sekolah(p Param, rombel []RombelInput, kelompok []KelompokInput, guru []GuruInput) Hasil {
 	var h Hasil
 	perTingkat := map[int]int{}
 	rombel = append([]RombelInput(nil), rombel...)
@@ -145,7 +154,7 @@ func Sekolah(p Param, rombel []RombelInput, guru []GuruInput) Hasil {
 	var urutan []string
 	nama := map[string]string{}
 	tambah := func(m string) string {
-		k := KunciMapel(m)
+		k := KunciRumpun(m)
 		if k == "" {
 			return ""
 		}
@@ -156,25 +165,41 @@ func Sekolah(p Param, rombel []RombelInput, guru []GuruInput) Hasil {
 		return k
 	}
 
-	jp := map[string]int{}
+	type mapelTingkat struct {
+		mapel   string
+		tingkat int
+	}
+	jumlahKelompok := map[mapelTingkat]int{}
+	for _, x := range kelompok {
+		jumlahKelompok[mapelTingkat{KunciMapel(x.Mapel), x.Tingkat}] += x.Jumlah
+	}
+
+	jp := map[string]float64{}
 	if p.Jenjang == "SD" {
 		tambah(MapelGuruKelas)
 	}
 	for _, b := range p.Beban {
 		if k := tambah(b.Mapel); k != "" {
-			jp[k] += perTingkat[b.Tingkat] * b.JP
+			n := perTingkat[b.Tingkat]
+			if b.Pilihan {
+				n = jumlahKelompok[mapelTingkat{KunciMapel(b.Mapel), b.Tingkat}]
+			}
+			jp[k] += float64(n) * b.JP
 		}
 	}
 	kebutuhan := map[string]int{}
 	for k, total := range jp {
-		kebutuhan[k] = ceilDiv(total, p.JamWajib)
+		if p.JamWajib > 0 {
+			// Dikurangi sedikit supaya galat pembulatan float tidak menambah satu guru.
+			kebutuhan[k] = int(math.Ceil(total/float64(p.JamWajib) - 1e-9))
+		}
 	}
 	if p.Jenjang == "SD" {
 		total := 0
 		for _, n := range perTingkat {
 			total += n
 		}
-		kebutuhan[KunciMapel(MapelGuruKelas)] = total
+		kebutuhan[KunciRumpun(MapelGuruKelas)] = total
 	}
 
 	tersediaSK, tersediaRiil := map[string]int{}, map[string]int{}
@@ -191,13 +216,13 @@ func Sekolah(p Param, rombel []RombelInput, guru []GuruInput) Hasil {
 			riil = g.MapelSK
 		}
 		for _, m := range []string{g.MapelSK, riil} {
-			if _, ok := nama[KunciMapel(m)]; !ok && KunciMapel(m) != "" {
+			if _, ok := nama[KunciRumpun(m)]; !ok && KunciRumpun(m) != "" {
 				lain = append(lain, m)
 			}
 		}
-		tersediaSK[KunciMapel(g.MapelSK)]++
-		tersediaRiil[KunciMapel(riil)]++
-		if KunciMapel(riil) != KunciMapel(g.MapelSK) {
+		tersediaSK[KunciRumpun(g.MapelSK)]++
+		tersediaRiil[KunciRumpun(riil)]++
+		if KunciRumpun(riil) != KunciRumpun(g.MapelSK) {
 			h.Perbedaan = append(h.Perbedaan, Perbedaan{Nama: g.Nama, MapelSK: g.MapelSK, MapelRiil: riil})
 		}
 	}
@@ -270,7 +295,10 @@ func Rekomendasikan(sekolah []SekolahSelisih) []Rekomendasi {
 	nama := map[string]string{}
 	for i, s := range sekolah {
 		for _, m := range s.Mapel {
-			k := KunciMapel(m.Mapel)
+			k := KunciRumpun(m.Mapel)
+			if k == rumpunAgama {
+				continue // agama guru tidak dibedakan di sini, jadi pasangannya bisa keliru
+			}
 			if _, ok := nama[k]; !ok {
 				nama[k] = m.Mapel
 			}

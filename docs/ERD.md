@@ -548,6 +548,7 @@ erDiagram
     anjab_periode ||--o{ anjab_sekolah : "peserta"
     sekolah ||--o{ anjab_sekolah : "data per periode"
     anjab_sekolah ||--o{ anjab_rombel : "rombel per tingkat"
+    anjab_sekolah ||--o{ anjab_kelompok : "kelompok belajar mapel pilihan"
     anjab_sekolah ||--o{ anjab_guru : "guru dihitung"
     pendidik ||--o{ anjab_guru : "guru"
     anjab_sekolah ||--o{ anjab_riwayat : "riwayat status"
@@ -561,6 +562,7 @@ erDiagram
         date tanggal_buka
         date tanggal_tutup "tenggat, bisa diperpanjang"
         varchar acuan_peraturan
+        varchar dasar_jp "intrakurikuler/total"
         int jam_wajib "JP per minggu"
         int rasio_sd
         int rasio_smp
@@ -576,7 +578,8 @@ erDiagram
         varchar jenjang
         varchar mapel
         int tingkat "1-12"
-        int jp
+        numeric jp
+        bool pilihan "dihitung per kelompok belajar"
     }
     anjab_sekolah {
         uuid id PK
@@ -598,6 +601,13 @@ erDiagram
         int tingkat
         int jumlah_rombel
         int jumlah_siswa
+    }
+    anjab_kelompok {
+        uuid id PK
+        uuid anjab_sekolah_id FK "unik bersama mapel, tingkat"
+        varchar mapel
+        int tingkat
+        int jumlah
     }
     anjab_guru {
         uuid id PK

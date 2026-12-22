@@ -164,7 +164,9 @@ func (r *dasborRepository) AnjabTerkini(ctx context.Context, actor entities.User
 		Joins("JOIN anjab_sekolah ON anjab_sekolah.periode_id = anjab_periode.id").
 		Scopes(akses.Scope(actor, "anjab_sekolah.sekolah_id")).
 		Select("anjab_periode.id, anjab_periode.tahun_ajaran, anjab_periode.tanggal_tutup").
-		Order("anjab_periode.tanggal_buka DESC").Limit(1).Scan(&p).Error
+		// Yang masih diisi sekolah lebih dulu, lalu yang pernah dibuka, lalu yang baru disiapkan.
+		Order(`(anjab_periode.dibuka_at IS NOT NULL AND anjab_periode.tanggal_tutup >= (now() AT TIME ZONE 'Asia/Jakarta')::date) DESC,
+			(anjab_periode.dibuka_at IS NOT NULL) DESC, anjab_periode.tahun_ajaran DESC`).Limit(1).Scan(&p).Error
 	if err != nil || p.ID == uuid.Nil {
 		return nil, err
 	}

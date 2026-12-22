@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/docs"
@@ -27,12 +30,14 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/sekolah"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/surat"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/providers"
 	"github.com/Caknoooo/go-gin-clean-starter/script"
 	"github.com/samber/do"
 
 	"github.com/common-nighthawk/go-figure"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func args(injector *do.Injector) bool {
@@ -70,8 +75,24 @@ func run(server *gin.Engine) {
 		WriteTimeout:      120 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil {
-		log.Fatalf("error running server: %v", err)
+
+	// Graceful shutdown: saat deploy, Docker mengirim SIGTERM. Berhenti menerima koneksi
+	// baru, beri waktu request yang sedang berjalan selesai, baru keluar.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("error running server: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("sinyal berhenti diterima, menutup server")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown tidak bersih: %v", err)
 	}
 }
 
@@ -86,11 +107,30 @@ func main() {
 		return
 	}
 
-	server := gin.Default()
+	// Log akses tanpa /healthz dan /readyz supaya probe tidak memenuhi log.
+	server := gin.New()
+	server.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/healthz", "/readyz"}}), gin.Recovery())
 	server.MaxMultipartMemory = 8 << 20
 	// Batas body di aplikasi, tidak bergantung pada nginx: JSON 1 MiB, multipart 11 MiB (berkas maks 10 MB).
 	server.Use(middlewares.BatasiBody(1<<20, 11<<20))
 	server.Use(middlewares.CORSMiddleware())
+
+	// Liveness: proses hidup. Readiness: siap melayani (database terjangkau).
+	db := do.MustInvokeNamed[*gorm.DB](injector, constants.DB)
+	server.GET("/healthz", func(c *gin.Context) { c.Status(http.StatusOK) })
+	server.GET("/readyz", func(c *gin.Context) {
+		sqlDB, err := db.DB()
+		if err == nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+			defer cancel()
+			err = sqlDB.PingContext(ctx)
+		}
+		if err != nil {
+			c.Status(http.StatusServiceUnavailable)
+			return
+		}
+		c.Status(http.StatusOK)
+	})
 
 	// Register module routes
 	user.RegisterRoutes(server, injector)

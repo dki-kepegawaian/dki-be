@@ -132,6 +132,7 @@ erDiagram
         text alasan
         bool disetujui_kepsek
         uuid berkas_permohonan_id FK
+        uuid surat_dokter_id FK "opsional, hanya cuti sakit"
         varchar status "diajukan, perlu_perbaikan, menunggu_surat_fisik, diproses_sudin, disetujui, ditolak, dibatalkan"
         bool berkas_lengkap "hasil periksa C3"
         bool berkas_terbaca "hasil periksa C3"
@@ -188,7 +189,7 @@ stateDiagram-v2
 - **Nomor registrasi.** `nomor_urut` dinaikkan secara atomik (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`), lalu dipakai bersama oleh modul lain dengan prefix berbeda.
 - **Akun.** Tidak ada pendaftaran mandiri. Staf Sudin membuat akun operator sekolah dan sesama staf di wilayahnya; akun pimpinan dan admin dibuat admin. Akun tidak dihapus, hanya dinonaktifkan (`is_aktif = false`), supaya jejak `cuti_riwayat` dan `log_aktivitas` tetap utuh.
 - **Berkas.** Isi file disimpan di object storage Garage (S3-compatible, bucket privat). Tabel `dokumen` hanya menyimpan metadata dan object key. Unduhan lewat `GET /api/dokumen/{id}` dengan cek akses berdasarkan `dokumen.sekolah_id`.
-- **Sisa cuti tahunan.** Jatah 12 hari kerja per tahun dikurangi cuti tahunan yang belum ditolak. Hari kerja dihitung Senin–Jumat. Libur nasional, cuti bersama, dan akumulasi sisa tahun lalu belum dihitung.
+- **Sisa cuti tahunan.** Jatah 12 hari kerja per tahun dikurangi cuti tahunan yang belum ditolak. Hari kerja dihitung Senin–Jumat di luar libur nasional dan cuti bersama (`pkg/helpers/hari_libur.go`, terisi sampai 2027). Akumulasi sisa tahun lalu belum dihitung.
 - **Keputusan final.** Setelah `disetujui` atau `ditolak`, pengajuan tidak bisa diubah (sesuai peringatan di layar C5).
 
 ---

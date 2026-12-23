@@ -230,6 +230,9 @@ func (r *anjabRepository) List(ctx context.Context, actor entities.User, f dto.F
 	if f.Kecamatan != "" {
 		q = q.Where("sekolah.kecamatan = ?", f.Kecamatan)
 	}
+	if f.Jenjang != "" {
+		q = q.Where("sekolah.jenjang = ?", f.Jenjang)
+	}
 	if f.Search != "" {
 		q = q.Where("(sekolah.nama ILIKE ? OR sekolah.npsn LIKE ?)", "%"+f.Search+"%", f.Search+"%")
 	}

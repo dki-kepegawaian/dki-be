@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
+	"mime/multipart"
 	"strings"
 	"time"
 
@@ -164,6 +165,9 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 			Alasan: strings.TrimSpace(req.Alasan), DisetujuiKepsek: true, BerkasPermohonanID: doc.ID,
 			Status: entities.CutiStatusDiajukan,
 		}
+		if err := s.simpanSuratDokter(ctx, tx, &c, req.SuratDokter, actor.ID, simpan); err != nil {
+			return err
+		}
 		if err := s.repo.Create(ctx, tx, &c); err != nil {
 			return err
 		}
@@ -188,6 +192,23 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 	return s.Detail(ctx, actor, id.String())
 }
 
+// simpanSuratDokter melampirkan surat keterangan dokter; boleh kosong, dan hanya untuk cuti sakit.
+func (s *cutiService) simpanSuratDokter(ctx context.Context, tx *gorm.DB, c *entities.Cuti, fh *multipart.FileHeader, oleh uuid.UUID, simpan func(*entities.Dokumen)) error {
+	if fh == nil {
+		return nil
+	}
+	if c.Jenis != entities.CutiJenisSakit {
+		return utils.ErrBadRequest("surat keterangan dokter hanya untuk cuti sakit")
+	}
+	doc, err := s.dokumen.Simpan(ctx, tx, fh, &c.SekolahID, oleh)
+	if err != nil {
+		return err
+	}
+	simpan(&doc)
+	c.SuratDokterID = &doc.ID
+	return nil
+}
+
 func (s *cutiService) Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.CutiResponse, error) {
 	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
@@ -208,6 +229,9 @@ func (s *cutiService) Perbaiki(ctx context.Context, actor entities.User, id stri
 			catatan, aksi = "Berkas diunggah ulang", "mengunggah ulang berkas"
 		} else if !berkasLolos(c) {
 			return utils.ErrBadRequest("berkas permohonan yang sudah diperbaiki wajib diunggah")
+		}
+		if err := s.simpanSuratDokter(ctx, tx, &c, req.SuratDokter, actor.ID, simpan); err != nil {
+			return err
 		}
 		if a := strings.TrimSpace(req.Alasan); a != "" {
 			c.Alasan = a

@@ -472,6 +472,7 @@ func detailResponse(a entities.AnjabSekolah) (dto.AnjabSekolahResponse, error) {
 		}
 		if p := g.Pendidik; p != nil {
 			item.Nama, item.NIP, item.StatusKepegawaian, item.Golongan = p.Nama, p.NIP, p.StatusKepegawaian, p.Golongan
+			item.Sertifikasi = p.Sertifikasi
 			if p.TanggalLahir != nil {
 				t := hitung.TMTPensiun(*p.TanggalLahir, hitung.BatasUsiaPensiun).Format(dto.TglFormat)
 				item.TMTPensiun = &t

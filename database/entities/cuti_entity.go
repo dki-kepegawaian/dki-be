@@ -47,7 +47,9 @@ type Cuti struct {
 	Alasan             string    `gorm:"type:text;not null" json:"alasan"`
 	DisetujuiKepsek    bool      `gorm:"not null" json:"disetujui_kepsek"`
 	BerkasPermohonanID uuid.UUID `gorm:"type:uuid;not null" json:"berkas_permohonan_id"`
-	Status             string    `gorm:"type:varchar(30);not null;index" json:"status"`
+	// Opsional, hanya cuti sakit. Kosong = pengajuan ditandai tanpa surat dokter.
+	SuratDokterID *uuid.UUID `gorm:"type:uuid" json:"surat_dokter_id"`
+	Status        string     `gorm:"type:varchar(30);not null;index" json:"status"`
 
 	// C3: periksa berkas digital
 	BerkasLengkap    *bool      `json:"berkas_lengkap"`
@@ -74,6 +76,7 @@ type Cuti struct {
 	Sekolah          *Sekolah      `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"sekolah,omitempty"`
 	Pengaju          *User         `gorm:"foreignKey:DiajukanOleh" json:"-"`
 	BerkasPermohonan *Dokumen      `gorm:"foreignKey:BerkasPermohonanID" json:"berkas_permohonan,omitempty"`
+	SuratDokter      *Dokumen      `gorm:"foreignKey:SuratDokterID" json:"surat_dokter,omitempty"`
 	SuratIzin        *Dokumen      `gorm:"foreignKey:SuratIzinID" json:"surat_izin,omitempty"`
 	Pemeriksa        *User         `gorm:"foreignKey:DiperiksaOleh" json:"-"`
 	PenerimaSurat    *User         `gorm:"foreignKey:SuratFisikPenerimaID" json:"-"`

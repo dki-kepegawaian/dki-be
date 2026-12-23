@@ -138,16 +138,9 @@ func bersihkanIsian(jenis string, in map[string]string) (map[string]string, erro
 	return out, nil
 }
 
-// tambahHariKerja mengembalikan tanggal setelah n hari kerja (Senin–Jumat) dari t.
+// tambahHariKerja mengembalikan tanggal setelah n hari kerja dari t, pada pukul 00.00 UTC.
 func tambahHariKerja(t time.Time, n int) time.Time {
-	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	for n > 0 {
-		d = d.AddDate(0, 0, 1)
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
-			n--
-		}
-	}
-	return d
+	return helpers.TambahHariKerja(time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), n)
 }
 
 func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.TiketResponse, error) {

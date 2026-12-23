@@ -99,15 +99,9 @@ func hariIni() time.Time {
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// tambahHariKerja menghitung tanggal n hari kerja (Senin–Jumat) setelah t.
+// tambahHariKerja menghitung tanggal n hari kerja setelah t.
 func tambahHariKerja(t time.Time, n int) *time.Time {
-	d := t
-	for n > 0 {
-		d = d.AddDate(0, 0, 1)
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
-			n--
-		}
-	}
+	d := helpers.TambahHariKerja(t, n)
 	return &d
 }
 

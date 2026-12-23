@@ -62,7 +62,7 @@ pelaksanaan) tetap dikunci dan dicek statusnya, dicatat di `log_aktivitas` saja 
    sesuai DS7). Hukuman tanpa masa (ringan, pemberhentian) tidak menyimpan masa. Masa tidak boleh mulai sebelum tanggal keputusan.
 4. **Status kepegawaian**: pegawai KKI ditolak (400) karena PP 94/2021 dan disiplin PPPK berlaku untuk ASN; PNS, PPPK,
    PPPK_PW diterima. Pencatatan I'DIS BKN hanya untuk PNS (DS7 "Khusus PNS") dan wajib sebelum tutup kasus PNS.
-5. **Tenggat per tahap** (hari kerja, Senin–Jumat, libur nasional belum dihitung): verifikasi 5, kelengkapan 10 (bisa
+5. **Tenggat per tahap** (hari kerja, libur nasional dan cuti bersama dilewati): verifikasi 5, kelengkapan 10 (bisa
    diisi staf lewat `batas_kelengkapan`), pemeriksaan + rekomendasi 20, keputusan pimpinan 5, pencatatan keputusan 5,
    laporan pelaksanaan 7. Angka diambil dari contoh layar yang kira-kira cocok, bukan dari regulasi.
 6. **Verifikasi `layak`** hanya bila keempat butir daftar periksa `true`. `perlu_kelengkapan` dan `tidak_layak` wajib `catatan`.
@@ -91,7 +91,7 @@ pelaksanaan) tetap dikunci dan dicek statusnya, dicatat di `log_aktivitas` saja 
    hukuman bisa berubah? Saat ini cukup dicatat di `catatan_upaya`.
 5. Apakah catatan pimpinan (mis. "disertai pembinaan oleh Kepala Sekolah") perlu diteruskan ke sekolah? Saat ini hanya
    untuk Sudin; staf bisa menyampaikannya lewat jalur lain.
-6. Tenggat resmi per tahap dan perhitungan hari libur nasional.
+6. Tenggat resmi per tahap.
 7. Apakah riwayat hukuman pegawai yang pindah Sudin perlu terlihat lintas wilayah (saat ini dibatasi scope pembaca)?
 8. Pengingat akhir masa hukuman (DS7 "Pengingat berikutnya: konfirmasi akhir masa hukuman") belum dijadwalkan; perlu
    job terjadwal?

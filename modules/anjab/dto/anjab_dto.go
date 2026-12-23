@@ -87,6 +87,7 @@ type (
 		PeriodeID string
 		Status    []string
 		Kecamatan string
+		Jenjang   string
 		Search    string
 		Offset    int
 		Limit     int
@@ -155,6 +156,7 @@ type (
 		NIP               *string `json:"nip"`
 		StatusKepegawaian string  `json:"status_kepegawaian"`
 		Golongan          string  `json:"golongan"`
+		Sertifikasi       string  `json:"sertifikasi"`
 		MapelSK           string  `json:"mapel_sk"`
 		MapelRiil         string  `json:"mapel_riil"`
 		JPRiil            int     `json:"jp_riil"`

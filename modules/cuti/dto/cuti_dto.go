@@ -19,14 +19,16 @@ type (
 		Alasan          string                `form:"alasan" binding:"required,max=1000"`
 		DisetujuiKepsek bool                  `form:"disetujui_kepsek"`
 		Berkas          *multipart.FileHeader `form:"berkas" binding:"required"`
+		SuratDokter     *multipart.FileHeader `form:"surat_dokter"` // opsional, hanya cuti sakit
 	}
 
 	// PerbaikiRequest dikirim operator saat status perlu_perbaikan (C6 > Perbaiki).
 	// Berkas boleh kosong bila berkas digitalnya sudah dinyatakan lengkap dan terbaca
 	// (dikembalikan karena surat fisik).
 	PerbaikiRequest struct {
-		Alasan string                `form:"alasan" binding:"omitempty,max=1000"`
-		Berkas *multipart.FileHeader `form:"berkas"`
+		Alasan      string                `form:"alasan" binding:"omitempty,max=1000"`
+		Berkas      *multipart.FileHeader `form:"berkas"`
+		SuratDokter *multipart.FileHeader `form:"surat_dokter"`
 	}
 
 	// PeriksaRequest adalah hasil pemeriksaan berkas digital oleh Sudin (C3).
@@ -68,6 +70,7 @@ type (
 		Status    []string
 		Jenis     string
 		SekolahID string
+		Bulan     string // YYYY-MM, cuti yang berlangsung di bulan itu
 		Search    string
 		Offset    int
 		Limit     int
@@ -121,6 +124,8 @@ type (
 		Pendidik         *PendidikRingkas `json:"pendidik,omitempty"`
 		Sekolah          *SekolahRingkas  `json:"sekolah,omitempty"`
 		BerkasPermohonan *DokumenRingkas  `json:"berkas_permohonan,omitempty"`
+		TanpaSuratDokter bool             `json:"tanpa_surat_dokter"`
+		SuratDokter      *DokumenRingkas  `json:"surat_dokter,omitempty"`
 
 		BerkasLengkap    *bool      `json:"berkas_lengkap"`
 		BerkasTerbaca    *bool      `json:"berkas_terbaca"`
@@ -189,6 +194,8 @@ func FromEntity(c entities.Cuti) CutiResponse {
 		Alasan:                    c.Alasan,
 		DisetujuiKepsek:           c.DisetujuiKepsek,
 		BerkasPermohonan:          dokumen(c.BerkasPermohonan),
+		TanpaSuratDokter:          c.Jenis == entities.CutiJenisSakit && c.SuratDokterID == nil,
+		SuratDokter:               dokumen(c.SuratDokter),
 		BerkasLengkap:             c.BerkasLengkap,
 		BerkasTerbaca:             c.BerkasTerbaca,
 		CatatanPerbaikan:          c.CatatanPerbaikan,

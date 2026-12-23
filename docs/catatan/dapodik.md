@@ -22,7 +22,7 @@ Pimpinan dan admin hanya membaca. Data di luar scope menghasilkan 404.
   - `perbaikan_data_ptk`: `pendidik_id` (PTK di sekolah operator) dan `data_diperbaiki`.
   - Jenis lain cukup `uraian`.
 - Batas berkas mengikuti layanan dokumen bersama (PDF/JPG/PNG, 10 MB), bukan 2 MB seperti teks di DP2.
-- Tenggat tinjau = 3 hari kerja (Senin–Jumat) sejak tiket masuk; di-reset saat operator melengkapi info. Contoh tanggal di DP3 tidak konsisten (ada yang 3 hari kalender), jadi diambil hari kerja. Libur nasional belum dihitung.
+- Tenggat tinjau = 3 hari kerja (Senin–Jumat) sejak tiket masuk; di-reset saat operator melengkapi info. Contoh tanggal di DP3 tidak konsisten (ada yang 3 hari kalender), jadi diambil hari kerja. Libur nasional dan cuti bersama dilewati.
 - Dokumen pendukung saat melengkapi (DP5) opsional di API karena permintaan info bisa berupa teks saja; UI boleh mewajibkannya bila admin meminta dokumen.
 - DP4 memperlihatkan NIK operator baru dalam bentuk tersamar. API mengembalikan NIK utuh ke operator sekolah pengaju dan staf Sudin (keduanya butuh untuk proses); penyamaran dilakukan di UI.
 - `permintaan_info` dan `balasan_info` menyimpan yang terakhir; seluruh bolak-balik ada di `riwayat[].catatan`.

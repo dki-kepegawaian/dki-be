@@ -837,6 +837,10 @@ paths:
           in: query
           description: Nomor registrasi, nama guru, atau awalan NIP
           schema: { type: string }
+        - name: bulan
+          in: query
+          description: Cuti yang berlangsung di bulan ini (YYYY-MM)
+          schema: { type: string, example: "2027-02" }
       responses:
         "200":
           description: Daftar cuti, terbaru dulu
@@ -878,6 +882,10 @@ paths:
                   type: string
                   format: binary
                   description: Surat permohonan bertanda tangan (PDF/JPG/PNG, maks 10 MB)
+                surat_dokter:
+                  type: string
+                  format: binary
+                  description: Opsional, hanya `jenis=sakit`. Tanpa berkas ini pengajuan ditandai `tanpa_surat_dokter`
       responses:
         "201":
           description: Pengajuan terkirim, status `diajukan`
@@ -922,7 +930,7 @@ paths:
     get:
       tags: [Cuti]
       summary: Sisa cuti tahunan seorang pendidik
-      description: Jatah 12 hari kerja dikurangi cuti tahunan yang belum ditolak. Libur nasional dan akumulasi tahun lalu belum dihitung.
+      description: Jatah 12 hari kerja dikurangi cuti tahunan yang belum ditolak. Libur nasional dan cuti bersama tidak memotong jatah. Akumulasi tahun lalu belum dihitung.
       parameters:
         - name: pendidik_id
           in: query
@@ -951,6 +959,24 @@ paths:
                           terpakai: { type: integer, example: 3 }
                           sisa: { type: integer, example: 9 }
         "404": { $ref: "#/components/responses/Error" }
+
+  /api/cuti/hari-libur:
+    get:
+      tags: [Cuti]
+      summary: Libur nasional dan cuti bersama yang jatuh pada Senin–Jumat (2026–2027)
+      responses:
+        "200":
+          description: Daftar tanggal
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { type: string, format: date }
 
   /api/cuti/{id}:
     get:
@@ -985,6 +1011,7 @@ paths:
               properties:
                 berkas: { type: string, format: binary, description: Wajib kecuali berkas digital sebelumnya sudah lolos periksa }
                 alasan: { type: string, description: Opsional, mengganti alasan lama }
+                surat_dokter: { type: string, format: binary, description: Opsional, hanya cuti sakit }
       responses:
         "200":
           description: Perbaikan terkirim
@@ -3047,6 +3074,9 @@ paths:
         - name: kecamatan
           in: query
           schema: { type: string, example: Kebon Jeruk }
+        - name: jenjang
+          in: query
+          schema: { type: string, example: SMP }
         - name: search
           in: query
           description: Nama sekolah atau awalan NPSN
@@ -4564,6 +4594,8 @@ components:
             npsn: { type: string }
             nama: { type: string }
         berkas_permohonan: { $ref: "#/components/schemas/Dokumen" }
+        tanpa_surat_dokter: { type: boolean, description: Cuti sakit yang belum dilampiri surat keterangan dokter }
+        surat_dokter: { $ref: "#/components/schemas/Dokumen" }
         berkas_lengkap: { type: [boolean, "null"] }
         berkas_terbaca: { type: [boolean, "null"] }
         catatan_perbaikan: { type: string }
@@ -5254,6 +5286,7 @@ components:
         nip: { type: [string, "null"] }
         status_kepegawaian: { $ref: "#/components/schemas/StatusKepegawaian" }
         golongan: { type: string }
+        sertifikasi: { type: string }
         mapel_sk: { type: string, example: Bahasa Indonesia }
         mapel_riil: { type: string, example: Prakarya }
         jp_riil: { type: integer, example: 24 }

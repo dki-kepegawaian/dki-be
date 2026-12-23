@@ -80,7 +80,7 @@ func (r *cutiRepository) GetDetail(ctx context.Context, actor entities.User, id 
 	}
 	err := r.db.WithContext(ctx).
 		Scopes(akses.Scope(actor, "cuti.sekolah_id")).
-		Preload("Pendidik").Preload("Sekolah").Preload("BerkasPermohonan").Preload("SuratIzin").
+		Preload("Pendidik").Preload("Sekolah").Preload("BerkasPermohonan").Preload("SuratDokter").Preload("SuratIzin").
 		Preload("PenerimaSurat").
 		Preload("Riwayat", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("Riwayat.Pengguna").
@@ -101,6 +101,13 @@ func (r *cutiRepository) List(ctx context.Context, actor entities.User, f dto.Fi
 			return nil, 0, nil
 		}
 		q = q.Where("cuti.sekolah_id = ?", f.SekolahID)
+	}
+	if f.Bulan != "" {
+		awal, err := time.Parse("2006-01", f.Bulan)
+		if err != nil {
+			return nil, 0, nil
+		}
+		q = q.Where("cuti.tanggal_mulai < ? AND cuti.tanggal_selesai >= ?", awal.AddDate(0, 1, 0), awal)
 	}
 	if f.Search != "" {
 		q = q.Joins("JOIN pendidik ON pendidik.id = cuti.pendidik_id").

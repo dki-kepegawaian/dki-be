@@ -211,6 +211,7 @@ func (c *anjabController) Daftar(ctx *gin.Context) {
 		PeriodeID: ctx.Query("periode_id"),
 		Status:    status,
 		Kecamatan: ctx.Query("kecamatan"),
+		Jenjang:   ctx.Query("jenjang"),
 		Search:    p.Search,
 		Offset:    p.GetOffset(),
 		Limit:     p.GetLimit(),

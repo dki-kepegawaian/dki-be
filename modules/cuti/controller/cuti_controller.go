@@ -9,6 +9,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/cuti/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/cuti/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -20,6 +21,7 @@ type CutiController interface {
 	Daftar(ctx *gin.Context)
 	Ringkasan(ctx *gin.Context)
 	SisaTahunan(ctx *gin.Context)
+	HariLibur(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Perbaiki(ctx *gin.Context)
 	Periksa(ctx *gin.Context)
@@ -68,6 +70,7 @@ func (c *cutiController) Daftar(ctx *gin.Context) {
 		Status:    status,
 		Jenis:     ctx.Query("jenis"),
 		SekolahID: ctx.Query("sekolah_id"),
+		Bulan:     ctx.Query("bulan"),
 		Search:    p.Search,
 		Offset:    p.GetOffset(),
 		Limit:     p.GetLimit(),
@@ -104,6 +107,10 @@ func (c *cutiController) SisaTahunan(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil menghitung sisa cuti tahunan", res))
+}
+
+func (c *cutiController) HariLibur(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil hari libur", helpers.HariLibur))
 }
 
 func (c *cutiController) Detail(ctx *gin.Context) {

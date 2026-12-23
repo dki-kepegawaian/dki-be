@@ -37,7 +37,7 @@ erDiagram
         uuid sudin_id FK
         varchar npsn UK
         varchar nama
-        varchar jenjang "SD, SMP, SMA, SMK, SLB"
+        varchar jenjang "PAUD, SD, SMP, SMA, SMK, SLB"
         varchar kecamatan
         text alamat
         varchar kepala_sekolah

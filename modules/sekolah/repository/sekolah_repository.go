@@ -49,7 +49,7 @@ type TambahData struct {
 	SudinID       string `json:"sudin_id" binding:"omitempty,uuid"`
 	NPSN          string `json:"npsn" binding:"required,number,len=8"`
 	Nama          string `json:"nama" binding:"required,max=150"`
-	Jenjang       string `json:"jenjang" binding:"required,oneof=SD SMP SMA SMK SLB"`
+	Jenjang       string `json:"jenjang" binding:"required,oneof=PAUD SD SMP SMA SMK SLB"`
 	KepalaSekolah string `json:"kepala_sekolah" binding:"max=150"`
 	Kecamatan     string `json:"kecamatan" binding:"max=100"`
 	Alamat        string `json:"alamat" binding:"max=500"`
@@ -59,7 +59,7 @@ type UbahData struct {
 	// NPSN dan jenjang dipakai mencocokkan impor dan menghitung Anjab: hanya admin yang boleh menggantinya.
 	// Kosong berarti tidak diubah.
 	NPSN          string `json:"npsn" binding:"omitempty,number,len=8"`
-	Jenjang       string `json:"jenjang" binding:"omitempty,oneof=SD SMP SMA SMK SLB"`
+	Jenjang       string `json:"jenjang" binding:"omitempty,oneof=PAUD SD SMP SMA SMK SLB"`
 	Nama          string `json:"nama" binding:"required,max=150"`
 	KepalaSekolah string `json:"kepala_sekolah" binding:"max=150"`
 	Kecamatan     string `json:"kecamatan" binding:"max=100"`

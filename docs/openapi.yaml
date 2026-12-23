@@ -471,7 +471,7 @@ paths:
           schema: { type: string }
         - name: jenjang
           in: query
-          schema: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
+          schema: { type: string, enum: [PAUD, SD, SMP, SMA, SMK, SLB] }
       responses:
         "200":
           description: Daftar sekolah
@@ -500,7 +500,7 @@ paths:
                 sudin_id: { type: string, format: uuid }
                 npsn: { type: string, minLength: 8, maxLength: 8, example: "20101099" }
                 nama: { type: string, maxLength: 150, example: SMP Negeri 99 Jakarta }
-                jenjang: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
+                jenjang: { type: string, enum: [PAUD, SD, SMP, SMA, SMK, SLB] }
                 kepala_sekolah: { type: string, maxLength: 150 }
                 kecamatan: { type: string, maxLength: 100 }
                 alamat: { type: string, maxLength: 500 }
@@ -551,7 +551,7 @@ paths:
               properties:
                 nama: { type: string, maxLength: 150 }
                 npsn: { type: string, minLength: 8, maxLength: 8 }
-                jenjang: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
+                jenjang: { type: string, enum: [PAUD, SD, SMP, SMA, SMK, SLB] }
                 kepala_sekolah: { type: string, maxLength: 150, example: "Drs. Sutrisno Wibowo, M.Pd." }
                 kecamatan: { type: string, maxLength: 100 }
                 alamat: { type: string, maxLength: 500 }
@@ -4240,7 +4240,7 @@ components:
         sudin_id: { type: string, format: uuid }
         npsn: { type: string, example: "20101045" }
         nama: { type: string, example: SMP Negeri 45 Jakarta }
-        jenjang: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
+        jenjang: { type: string, enum: [PAUD, SD, SMP, SMA, SMK, SLB] }
         kecamatan: { type: string, example: Kebon Jeruk }
         alamat: { type: string }
         kepala_sekolah: { type: string, example: "Drs. Sutrisno Wibowo, M.Pd." }

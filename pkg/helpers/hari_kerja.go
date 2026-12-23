@@ -28,3 +28,15 @@ func TambahHariKerja(t time.Time, n int) time.Time {
 	}
 	return d
 }
+
+// BatasLewat mengembalikan tanggal terakhir yang sudah lewat lebih dari n hari kerja pada t.
+func BatasLewat(t time.Time, n int) time.Time {
+	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	for n >= 0 {
+		if hariKerja(d) {
+			n--
+		}
+		d = d.AddDate(0, 0, -1)
+	}
+	return d
+}

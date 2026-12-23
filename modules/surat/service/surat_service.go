@@ -33,6 +33,8 @@ type SuratService interface {
 	Ubah(ctx context.Context, actor entities.User, id string, req dto.UbahRequest) (dto.SuratResponse, error)
 	// Pratinjau merender PDF dari isian saat ini tanpa menyimpannya.
 	Pratinjau(ctx context.Context, actor entities.User, id string) (string, []byte, error)
+	// Word merender .docx dari isian saat ini, untuk disunting sebelum dicetak.
+	Word(ctx context.Context, actor entities.User, id string) (string, []byte, error)
 	BuatDokumen(ctx context.Context, actor entities.User, id string) (dto.SuratResponse, error)
 	TetapkanFinal(ctx context.Context, actor entities.User, id string, req dto.FinalRequest) (dto.SuratResponse, error)
 	Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalRequest) (dto.SuratResponse, error)
@@ -215,6 +217,18 @@ func (s *suratService) Pratinjau(ctx context.Context, actor entities.User, id st
 		return "", nil, err
 	}
 	return namaBerkas(sr), data, nil
+}
+
+func (s *suratService) Word(ctx context.Context, actor entities.User, id string) (string, []byte, error) {
+	sr, err := s.repo.GetDetail(ctx, actor, id)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := renderWord(sr)
+	if err != nil {
+		return "", nil, err
+	}
+	return strings.TrimSuffix(namaBerkas(sr), ".pdf") + ".docx", data, nil
 }
 
 func (s *suratService) BuatDokumen(ctx context.Context, actor entities.User, id string) (dto.SuratResponse, error) {

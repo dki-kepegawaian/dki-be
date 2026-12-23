@@ -98,6 +98,7 @@ func (c *disiplinController) Daftar(ctx *gin.Context) {
 		Status:    status,
 		SekolahID: ctx.Query("sekolah_id"),
 		Tahun:     tahun,
+		Tenggat:   ctx.Query("tenggat"),
 		Search:    p.Search,
 		Offset:    p.GetOffset(),
 		Limit:     p.GetLimit(),

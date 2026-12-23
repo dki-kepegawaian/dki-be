@@ -140,6 +140,9 @@ type (
 		SekolahID string
 		Tahun     int
 		Search    string
+		// Tenggat: dekat, lewat, atau lewat_5; service mengubahnya menjadi rentang tanggal di bawah.
+		Tenggat                    string
+		TenggatDari, TenggatSampai *time.Time
 		// HanyaNomor: Search tidak mencocokkan nama atau NIP (daftar terkunci milik sekolah).
 		HanyaNomor bool
 		Offset     int
@@ -295,6 +298,8 @@ type (
 		PerluTindakan     int64            `json:"perlu_tindakan"`
 		MenungguKeputusan int64            `json:"menunggu_keputusan"`
 		TenggatDekat      []string         `json:"tenggat_dekat"`
+		TenggatLewat      []string         `json:"tenggat_lewat"`
+		TenggatLewat5     []string         `json:"tenggat_lewat_5"`
 	}
 )
 

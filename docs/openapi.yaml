@@ -2045,6 +2045,10 @@ paths:
           in: query
           description: Tahun laporan masuk
           schema: { type: integer, example: 2026 }
+        - name: tenggat
+          in: query
+          description: Kasus belum final menurut tenggat, dalam hari kerja. Diabaikan untuk operator sekolah.
+          schema: { type: string, enum: [dekat, lewat, lewat_5] }
         - name: search
           in: query
           description: Nomor kasus, nama guru, atau awalan NIP
@@ -2635,6 +2639,21 @@ paths:
           description: "Berkas PDF (`Content-Disposition: inline`)"
           content:
             application/pdf:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/surat/{id}/word:
+    get:
+      tags: [Generator Surat]
+      summary: Unduh surat sebagai Word (.docx)
+      description: Isi sama dengan pratinjau PDF, dirender dari isian saat ini dan tidak disimpan. Untuk disunting sebelum dicetak.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: "Berkas .docx (`Content-Disposition: attachment`)"
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
               schema: { type: string, format: binary }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -5072,8 +5091,16 @@ components:
         menunggu_keputusan: { type: integer, example: 1 }
         tenggat_dekat:
           type: array
-          description: Nomor kasus belum final dengan tenggat ≤ 5 hari kerja (termasuk yang lewat)
+          description: Nomor kasus belum final dengan tenggat hari ini sampai 5 hari kerja lagi
           items: { type: string, example: DSP-2026-0005 }
+        tenggat_lewat:
+          type: array
+          description: Nomor kasus belum final yang tenggatnya sudah lewat
+          items: { type: string }
+        tenggat_lewat_5:
+          type: array
+          description: Bagian dari `tenggat_lewat` yang lewat lebih dari 5 hari kerja
+          items: { type: string }
 
     # fragmen: surat
     JenisSurat:

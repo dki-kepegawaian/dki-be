@@ -130,9 +130,16 @@ func namaBerkas(s entities.Surat) string {
 	return templates[s.Jenis].Berkas + "_" + nomor + ".pdf"
 }
 
-// renderPDF membuat PDF surat dari template jenisnya. Surat wajib sudah memuat
-// Pendidik dan Sekolah.Sudin.
-func renderPDF(s entities.Surat) ([]byte, error) {
+// isiSurat adalah teks surat yang sama untuk PDF dan Word.
+type isiSurat struct {
+	Kop, Judul, Nomor, Perihal, Pembuka string
+	Baris                               [][2]string
+	Keterangan, Penutup                 string
+	Tanggal, PenandaTangan, NamaPejabat string
+}
+
+// susunIsi mengisi template jenis surat. Surat wajib sudah memuat Pendidik dan Sekolah.Sudin.
+func susunIsi(s entities.Surat) isiSurat {
 	t := templates[s.Jenis]
 	var sudin *entities.Sudin
 	unitKerja := "-"
@@ -148,9 +155,29 @@ func renderPDF(s entities.Surat) ([]byte, error) {
 		"{unit_kerja}", unitKerja,
 		"{perihal}", s.Perihal,
 	)
+	baris := [][2]string{{"Nama", p.Nama}}
+	if id := barisIdentitas(p); id != nil {
+		baris = append(baris, *id)
+	}
+	baris = append(baris,
+		[2]string{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
+		[2]string{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
+		[2]string{"Unit kerja", unitKerja},
+	)
+	return isiSurat{
+		Kop: strings.ToUpper(kop(sudin)), Judul: t.Judul, Nomor: s.Nomor, Perihal: s.Perihal,
+		Pembuka: isi.Replace(t.Pembuka), Baris: baris,
+		Keterangan: strings.TrimSpace(s.Keterangan), Penutup: isi.Replace(t.Penutup),
+		Tanggal: "Jakarta, " + tanggalIndonesia(s.TanggalSurat), PenandaTangan: ttd,
+		NamaPejabat: "(nama & NIP pejabat penanda tangan)",
+	}
+}
 
+// renderPDF membuat PDF surat dari template jenisnya.
+func renderPDF(s entities.Surat) ([]byte, error) {
+	i := susunIsi(s)
 	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetTitle(t.Label+" "+s.Nomor, true)
+	pdf.SetTitle(templates[s.Jenis].Label+" "+s.Nomor, true)
 	pdf.SetMargins(25, 20, 25)
 	pdf.SetAutoPageBreak(true, 20)
 	pdf.AddPage()
@@ -163,54 +190,45 @@ func renderPDF(s entities.Surat) ([]byte, error) {
 	pdf.CellFormat(lebar, 6, "PEMERINTAH PROVINSI DKI JAKARTA", "", 1, "C", false, 0, "")
 	pdf.CellFormat(lebar, 6, "DINAS PENDIDIKAN", "", 1, "C", false, 0, "")
 	pdf.SetFont("Helvetica", "B", 11)
-	pdf.MultiCell(lebar, 6, tr(strings.ToUpper(kop(sudin))), "", "C", false)
+	pdf.MultiCell(lebar, 6, tr(i.Kop), "", "C", false)
 	y := pdf.GetY() + 2
 	pdf.SetLineWidth(0.6)
 	pdf.Line(25, y, 25+lebar, y)
 	pdf.SetY(y + 8)
 
 	pdf.SetFont("Helvetica", "BU", 12)
-	pdf.CellFormat(lebar, 6, tr(t.Judul), "", 1, "C", false, 0, "")
+	pdf.CellFormat(lebar, 6, tr(i.Judul), "", 1, "C", false, 0, "")
 	pdf.SetFont("Helvetica", "", 11)
-	pdf.CellFormat(lebar, 6, tr("Nomor: "+s.Nomor), "", 1, "C", false, 0, "")
+	pdf.CellFormat(lebar, 6, tr("Nomor: "+i.Nomor), "", 1, "C", false, 0, "")
 	pdf.Ln(4)
-	pdf.MultiCell(lebar, 6, tr("Perihal: "+s.Perihal), "", "L", false)
+	pdf.MultiCell(lebar, 6, tr("Perihal: "+i.Perihal), "", "L", false)
 	pdf.Ln(2)
-	pdf.MultiCell(lebar, 6, tr(isi.Replace(t.Pembuka)), "", "J", false)
+	pdf.MultiCell(lebar, 6, tr(i.Pembuka), "", "J", false)
 	pdf.Ln(2)
 
-	baris := [][2]string{{"Nama", p.Nama}}
-	if id := barisIdentitas(p); id != nil {
-		baris = append(baris, *id)
-	}
-	baris = append(baris,
-		[2]string{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
-		[2]string{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
-		[2]string{"Unit kerja", unitKerja},
-	)
-	for _, b := range baris {
+	for _, b := range i.Baris {
 		pdf.SetX(35)
 		pdf.CellFormat(40, 6, tr(b[0]), "", 0, "L", false, 0, "")
 		pdf.CellFormat(4, 6, ":", "", 0, "L", false, 0, "")
 		pdf.MultiCell(lebar-54, 6, tr(b[1]), "", "L", false)
 	}
 	pdf.Ln(3)
-	if k := strings.TrimSpace(s.Keterangan); k != "" {
-		pdf.MultiCell(lebar, 6, tr(k), "", "J", false)
+	if i.Keterangan != "" {
+		pdf.MultiCell(lebar, 6, tr(i.Keterangan), "", "J", false)
 		pdf.Ln(2)
 	}
-	pdf.MultiCell(lebar, 6, tr(isi.Replace(t.Penutup)), "", "J", false)
+	pdf.MultiCell(lebar, 6, tr(i.Penutup), "", "J", false)
 
 	// Blok tanda tangan basah, kanan bawah
 	pdf.Ln(10)
 	kolom := 25 + lebar/2
 	pdf.SetX(kolom)
-	pdf.MultiCell(lebar/2, 6, tr("Jakarta, "+tanggalIndonesia(s.TanggalSurat)), "", "L", false)
+	pdf.MultiCell(lebar/2, 6, tr(i.Tanggal), "", "L", false)
 	pdf.SetX(kolom)
-	pdf.MultiCell(lebar/2, 6, tr(ttd+","), "", "L", false)
+	pdf.MultiCell(lebar/2, 6, tr(i.PenandaTangan+","), "", "L", false)
 	pdf.Ln(22)
 	pdf.SetX(kolom)
-	pdf.MultiCell(lebar/2, 6, tr("(nama & NIP pejabat penanda tangan)"), "", "L", false)
+	pdf.MultiCell(lebar/2, 6, tr(i.NamaPejabat), "", "L", false)
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {

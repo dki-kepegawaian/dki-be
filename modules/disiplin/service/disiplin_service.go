@@ -693,7 +693,13 @@ func (s *disiplinService) Detail(ctx context.Context, actor entities.User, id st
 
 func (s *disiplinService) Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.DisiplinResponse, int64, error) {
 	if !internal(actor) {
-		f.Status, f.HanyaNomor = nil, true
+		f.Status, f.HanyaNomor, f.Tenggat = nil, true, ""
+	}
+	if f.Tenggat != "" {
+		var ok bool
+		if f.TenggatDari, f.TenggatSampai, ok = rentangTenggat(f.Tenggat); !ok {
+			return nil, 0, utils.ErrBadRequest("tenggat harus dekat, lewat, atau lewat_5")
+		}
 	}
 	items, total, err := s.repo.List(ctx, actor, f)
 	if err != nil {
@@ -711,6 +717,23 @@ func (s *disiplinService) Daftar(ctx context.Context, actor entities.User, f dto
 	return out, total, nil
 }
 
+// rentangTenggat: dekat = hari ini sampai 5 hari kerja lagi, lewat = sebelum hari ini,
+// lewat_5 = sudah lewat lebih dari 5 hari kerja.
+func rentangTenggat(kode string) (dari, sampai *time.Time, ok bool) {
+	kini := hariIni()
+	switch kode {
+	case "dekat":
+		return &kini, tenggat(5), true
+	case "lewat":
+		kemarin := kini.AddDate(0, 0, -1)
+		return nil, &kemarin, true
+	case "lewat_5":
+		batas := helpers.BatasLewat(kini, 5)
+		return nil, &batas, true
+	}
+	return nil, nil, false
+}
+
 func (s *disiplinService) Ringkasan(ctx context.Context, actor entities.User) (dto.RingkasanResponse, error) {
 	per, err := s.repo.PerStatus(ctx, actor)
 	if err != nil {
@@ -725,16 +748,19 @@ func (s *disiplinService) Ringkasan(ctx context.Context, actor entities.User) (d
 			PerStatus: map[string]int64{entities.DisiplinStatusTerkunci: total},
 		}, nil
 	}
-	dekat, err := s.repo.TenggatDekat(ctx, actor, *tenggat(5))
-	if err != nil {
-		return dto.RingkasanResponse{}, err
+	nomor := map[string][]string{}
+	for _, kode := range []string{"dekat", "lewat", "lewat_5"} {
+		dari, sampai, _ := rentangTenggat(kode)
+		if nomor[kode], err = s.repo.NomorTenggat(ctx, actor, dari, sampai); err != nil {
+			return dto.RingkasanResponse{}, err
+		}
 	}
 	return dto.RingkasanResponse{
 		PerStatus: per,
 		PerluTindakan: per[entities.DisiplinStatusRegistrasi] + per[entities.DisiplinStatusPemeriksaan] +
 			per[entities.DisiplinStatusSanksiDitetapkan],
 		MenungguKeputusan: per[entities.DisiplinStatusMenungguKeputusan],
-		TenggatDekat:      dekat,
+		TenggatDekat:      nomor["dekat"], TenggatLewat: nomor["lewat"], TenggatLewat5: nomor["lewat_5"],
 	}, nil
 }
 

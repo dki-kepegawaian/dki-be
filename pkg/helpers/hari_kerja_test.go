@@ -52,3 +52,20 @@ func TestTambahHariKerja(t *testing.T) {
 		}
 	}
 }
+
+func TestBatasLewat(t *testing.T) {
+	for _, c := range []struct {
+		hari string
+		n    int
+		want string
+	}{
+		{"2026-11-13", 5, "2026-11-05"}, // Jumat: 6-13 Nov = 6 hari kerja
+		{"2026-11-15", 5, "2026-11-05"}, // Minggu: sama seperti Jumat
+		{"2026-12-28", 0, "2026-12-27"},
+	} {
+		got := BatasLewat(tgl(c.hari), c.n)
+		if got.Format("2006-01-02") != c.want {
+			t.Fatalf("BatasLewat(%s, %d) = %s, want %s", c.hari, c.n, got.Format("2006-01-02"), c.want)
+		}
+	}
+}

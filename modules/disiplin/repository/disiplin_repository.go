@@ -26,7 +26,7 @@ type DisiplinRepository interface {
 	GetBerkas(ctx context.Context, actor entities.User, id, dokumenID string, internal bool) (entities.DisiplinBerkas, error)
 	List(ctx context.Context, actor entities.User, f dto.Filter) ([]entities.Disiplin, int64, error)
 	PerStatus(ctx context.Context, actor entities.User) (map[string]int64, error)
-	TenggatDekat(ctx context.Context, actor entities.User, batas time.Time) ([]string, error)
+	NomorTenggat(ctx context.Context, actor entities.User, dari, sampai *time.Time) ([]string, error)
 	// RiwayatHukuman: kasus lain pegawai yang sama yang sudah dijatuhi hukuman, dalam scope actor.
 	RiwayatHukuman(ctx context.Context, actor entities.User, pendidikID, kecuali uuid.UUID) ([]entities.Disiplin, error)
 	GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Pendidik, error)
@@ -134,6 +134,9 @@ func (r *disiplinRepository) List(ctx context.Context, actor entities.User, f dt
 		}
 		q = q.Where("disiplin.sekolah_id = ?", f.SekolahID)
 	}
+	if f.TenggatDari != nil || f.TenggatSampai != nil {
+		q = q.Scopes(tenggatAntara(f.TenggatDari, f.TenggatSampai))
+	}
 	if f.Tahun > 0 {
 		q = q.Where("EXTRACT(YEAR FROM disiplin.created_at) = ?", f.Tahun)
 	}
@@ -177,13 +180,26 @@ func (r *disiplinRepository) PerStatus(ctx context.Context, actor entities.User)
 	return out, nil
 }
 
-func (r *disiplinRepository) TenggatDekat(ctx context.Context, actor entities.User, batas time.Time) ([]string, error) {
+// tenggatAntara menyaring kasus belum final dengan tenggat dari..sampai; nil = tanpa batas.
+func tenggatAntara(dari, sampai *time.Time) func(*gorm.DB) *gorm.DB {
+	return func(q *gorm.DB) *gorm.DB {
+		q = q.Where("disiplin.tenggat IS NOT NULL AND disiplin.status NOT IN ?",
+			[]string{entities.DisiplinStatusSelesai, entities.DisiplinStatusTidakDilanjutkan})
+		if dari != nil {
+			q = q.Where("disiplin.tenggat >= ?", *dari)
+		}
+		if sampai != nil {
+			q = q.Where("disiplin.tenggat <= ?", *sampai)
+		}
+		return q
+	}
+}
+
+func (r *disiplinRepository) NomorTenggat(ctx context.Context, actor entities.User, dari, sampai *time.Time) ([]string, error) {
 	out := []string{}
 	err := r.db.WithContext(ctx).Model(&entities.Disiplin{}).
-		Scopes(akses.Scope(actor, "disiplin.sekolah_id")).
-		Where("disiplin.status NOT IN ?", []string{entities.DisiplinStatusSelesai, entities.DisiplinStatusTidakDilanjutkan}).
-		Where("disiplin.tenggat IS NOT NULL AND disiplin.tenggat <= ?", batas).
-		Order("disiplin.tenggat ASC").Limit(50).Pluck("disiplin.nomor", &out).Error
+		Scopes(akses.Scope(actor, "disiplin.sekolah_id"), tenggatAntara(dari, sampai)).
+		Order("disiplin.tenggat ASC").Pluck("disiplin.nomor", &out).Error
 	return out, err
 }
 

@@ -20,6 +20,7 @@ type SuratController interface {
 	Daftar(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Pratinjau(ctx *gin.Context)
+	Word(ctx *gin.Context)
 	Buat(ctx *gin.Context)
 	Ubah(ctx *gin.Context)
 	BuatDokumen(ctx *gin.Context)
@@ -87,6 +88,17 @@ func (c *suratController) Pratinjau(ctx *gin.Context) {
 	ctx.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": nama}))
 	ctx.Header("Cache-Control", "no-store")
 	ctx.Data(http.StatusOK, "application/pdf", data)
+}
+
+func (c *suratController) Word(ctx *gin.Context) {
+	nama, data, err := c.service.Word(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"))
+	if err != nil {
+		utils.RespondError(ctx, "gagal membuat dokumen Word", err)
+		return
+	}
+	ctx.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": nama}))
+	ctx.Header("Cache-Control", "no-store")
+	ctx.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data)
 }
 
 func (c *suratController) Buat(ctx *gin.Context) {

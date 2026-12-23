@@ -9,6 +9,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -20,6 +21,8 @@ type PendidikService interface {
 	Detail(ctx context.Context, actor entities.User, id string) (entities.Pendidik, error)
 	Tambah(ctx context.Context, actor entities.User, req dto.PendidikRequest) (entities.Pendidik, error)
 	Ubah(ctx context.Context, actor entities.User, id string, req dto.PendidikRequest) (entities.Pendidik, error)
+	Templat() ([]byte, error)
+	Impor(ctx context.Context, actor entities.User, req impor.Request) (impor.Response, error)
 }
 
 type pendidikService struct {
@@ -73,12 +76,16 @@ func (s *pendidikService) isi(ctx context.Context, actor entities.User, p *entit
 	if !ok {
 		return utils.ErrBadRequest("sekolah tidak ditemukan di wilayah Anda")
 	}
+	p.SekolahID = sekolahID
+	p.Sekolah = nil
+	terapkan(p, req)
+	return nil
+}
+
+func terapkan(p *entities.Pendidik, req dto.PendidikRequest) {
 	if req.NIP != nil && *req.NIP == "" {
 		req.NIP = nil
 	}
-
-	p.SekolahID = sekolahID
-	p.Sekolah = nil
 	p.Nama = req.Nama
 	p.NIP = req.NIP
 	p.NIK = entities.NIK(req.NIK)
@@ -99,11 +106,13 @@ func (s *pendidikService) isi(ctx context.Context, actor entities.User, p *entit
 	p.TanggalLahir = tanggal(req.TanggalLahir)
 	p.TMTCPNS = tanggal(req.TMTCPNS)
 	p.TMTGolongan = tanggal(req.TMTGolongan)
-	return nil
 }
 
 func (s *pendidikService) simpan(ctx context.Context, p *entities.Pendidik) error {
-	err := s.repo.Save(ctx, p)
+	return galatNIP(s.repo.Save(ctx, p))
+}
+
+func galatNIP(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return utils.ErrConflict("NIP sudah terdaftar")

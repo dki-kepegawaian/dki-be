@@ -10,7 +10,9 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/wilayah"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -31,6 +33,8 @@ type SekolahRepository interface {
 	// Tambah: staf selalu di Sudin-nya sendiri; admin memilih Sudin.
 	Tambah(ctx context.Context, actor entities.User, d TambahData) (entities.Sekolah, error)
 	Ubah(ctx context.Context, actor entities.User, id string, d UbahData) (entities.Sekolah, error)
+	Templat(ctx context.Context, actor entities.User, sudinID string) ([]byte, error)
+	Impor(ctx context.Context, actor entities.User, d ImporData) (impor.Response, error)
 	// ListSudin: admin semua Sudin, peran lain Sudin-nya sendiri.
 	ListSudin(ctx context.Context, actor entities.User) ([]entities.Sudin, error)
 	// UbahKontakSudin: staf hanya Sudin-nya sendiri; di luar itu ErrRecordNotFound.
@@ -149,6 +153,24 @@ func galatSimpan(err error) error {
 	return err
 }
 
+// sudinTujuan: staf selalu Sudin-nya sendiri; admin wajib memilih.
+func sudinTujuan(actor entities.User, pilihan string) (uuid.UUID, error) {
+	if actor.Role != constants.ENUM_ROLE_ADMIN {
+		if actor.SudinID == nil {
+			return uuid.Nil, utils.ErrForbidden("akun Anda belum terhubung ke Sudin")
+		}
+		return *actor.SudinID, nil
+	}
+	if pilihan == "" {
+		return uuid.Nil, utils.ErrBadRequest("sudin id wajib diisi")
+	}
+	id, err := uuid.Parse(pilihan)
+	if err != nil {
+		return uuid.Nil, utils.ErrBadRequest("sudin id tidak valid")
+	}
+	return id, nil
+}
+
 func (r *sekolahRepository) Tambah(ctx context.Context, actor entities.User, d TambahData) (entities.Sekolah, error) {
 	s := entities.Sekolah{
 		NPSN: d.NPSN, Nama: strings.TrimSpace(d.Nama), Jenjang: d.Jenjang,
@@ -157,18 +179,12 @@ func (r *sekolahRepository) Tambah(ctx context.Context, actor entities.User, d T
 	if s.Nama == "" {
 		return s, utils.ErrBadRequest("nama wajib diisi")
 	}
-	switch {
-	case actor.Role != constants.ENUM_ROLE_ADMIN:
-		if actor.SudinID == nil {
-			return s, utils.ErrForbidden("akun Anda belum terhubung ke Sudin")
-		}
-		s.SudinID = *actor.SudinID
-	case d.SudinID == "":
-		return s, utils.ErrBadRequest("sudin id wajib diisi")
-	default:
-		s.SudinID = uuid.MustParse(d.SudinID)
+	sudinID, err := sudinTujuan(actor, d.SudinID)
+	if err != nil {
+		return s, err
 	}
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	s.SudinID = sudinID
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&s).Error; err != nil {
 			return galatSimpan(err)
 		}
@@ -187,6 +203,9 @@ func (r *sekolahRepository) ListSudin(ctx context.Context, actor entities.User) 
 	}
 	items := []entities.Sudin{}
 	err := q.Find(&items).Error
+	for i := range items {
+		items[i].Kecamatan = wilayah.Kecamatan[items[i].Kode]
+	}
 	return items, err
 }
 

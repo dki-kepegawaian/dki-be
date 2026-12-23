@@ -1,13 +1,13 @@
 package dto
 
 import (
-	"mime/multipart"
 	"strings"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/acuan"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/hitung"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 )
 
 const TglFormat = "2006-01-02"
@@ -41,10 +41,7 @@ type (
 		TanggalTutup string `json:"tanggal_tutup" binding:"required,datetime=2006-01-02"`
 	}
 
-	ImporRequest struct {
-		Berkas *multipart.FileHeader `form:"berkas" binding:"required"`
-		Simpan bool                  `form:"simpan"`
-	}
+	ImporRequest = impor.Request
 
 	RombelItem struct {
 		Tingkat      int `json:"tingkat" binding:"required,min=1,max=12"`
@@ -193,22 +190,9 @@ type (
 		Riwayat  []RiwayatResponse  `json:"riwayat,omitempty"`
 	}
 
-	GalatImpor struct {
-		Baris   int    `json:"baris"`
-		Lembar  string `json:"lembar"`
-		Kolom   string `json:"kolom"`
-		Nilai   string `json:"nilai"`
-		Masalah string `json:"masalah"`
-	}
-	ImporResponse struct {
-		NamaBerkas      string         `json:"nama_berkas"`
-		TotalBaris      int            `json:"total_baris"`
-		BarisValid      int            `json:"baris_valid"`
-		BarisBermasalah int            `json:"baris_bermasalah"`
-		PerLembar       map[string]int `json:"valid_per_lembar"`
-		Galat           []GalatImpor   `json:"galat"`
-		Tersimpan       bool           `json:"tersimpan"`
-	}
+	GalatImpor = impor.Galat
+
+	ImporResponse = impor.Response
 
 	MonitoringSekolah struct {
 		AnjabSekolahID string         `json:"anjab_sekolah_id"`

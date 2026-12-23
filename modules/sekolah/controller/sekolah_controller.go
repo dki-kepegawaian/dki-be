@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/sekolah/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,8 @@ type SekolahController interface {
 	Profil(ctx *gin.Context)
 	Tambah(ctx *gin.Context)
 	Ubah(ctx *gin.Context)
+	Templat(ctx *gin.Context)
+	Impor(ctx *gin.Context)
 	DaftarSudin(ctx *gin.Context)
 	UbahKontakSudin(ctx *gin.Context)
 }
@@ -112,4 +115,27 @@ func (c *sekolahController) UbahKontakSudin(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengubah kontak Sudin", item))
+}
+
+func (c *sekolahController) Templat(ctx *gin.Context) {
+	data, err := c.repo.Templat(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Query("sudin_id"))
+	if err != nil {
+		utils.RespondError(ctx, "gagal membuat templat", err)
+		return
+	}
+	impor.Unduh(ctx, data, "templat_sekolah.xlsx")
+}
+
+func (c *sekolahController) Impor(ctx *gin.Context) {
+	var req repository.ImporData
+	if err := ctx.ShouldBind(&req); err != nil {
+		utils.RespondError(ctx, "berkas impor tidak valid", utils.ErrValidasi(err))
+		return
+	}
+	res, err := c.repo.Impor(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengimpor sekolah", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("hasil impor sekolah", res))
 }

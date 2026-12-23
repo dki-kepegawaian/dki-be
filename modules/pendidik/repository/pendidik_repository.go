@@ -22,6 +22,11 @@ type PendidikRepository interface {
 	List(ctx context.Context, actor entities.User, f Filter) ([]entities.Pendidik, int64, error)
 	GetByID(ctx context.Context, actor entities.User, id string) (entities.Pendidik, error)
 	Save(ctx context.Context, p *entities.Pendidik) error
+	// SekolahByNPSN memetakan NPSN ke id sekolah yang boleh diakses actor.
+	SekolahByNPSN(ctx context.Context, actor entities.User, npsn []string) (map[string]uuid.UUID, error)
+	// Terdaftar: guru dengan salah satu NIP di mana pun, dan guru tanpa NIP di sekolah tersebut.
+	Terdaftar(ctx context.Context, nip []string, sekolah map[string]uuid.UUID) ([]entities.Pendidik, error)
+	TambahBanyak(ctx context.Context, items []entities.Pendidik) error
 }
 
 type pendidikRepository struct {
@@ -69,5 +74,32 @@ func (r *pendidikRepository) Save(ctx context.Context, p *entities.Pendidik) err
 			return err
 		}
 		return arsipkan.IkutPindah(tx, p.ID, p.SekolahID)
+	})
+}
+
+func (r *pendidikRepository) SekolahByNPSN(ctx context.Context, actor entities.User, npsn []string) (map[string]uuid.UUID, error) {
+	var items []entities.Sekolah
+	err := r.db.WithContext(ctx).Scopes(akses.Scope(actor, "sekolah.id")).Where("npsn IN ?", npsn).Find(&items).Error
+	out := make(map[string]uuid.UUID, len(items))
+	for _, s := range items {
+		out[s.NPSN] = s.ID
+	}
+	return out, err
+}
+
+func (r *pendidikRepository) Terdaftar(ctx context.Context, nip []string, sekolah map[string]uuid.UUID) ([]entities.Pendidik, error) {
+	ids := make([]uuid.UUID, 0, len(sekolah))
+	for _, id := range sekolah {
+		ids = append(ids, id)
+	}
+	var items []entities.Pendidik
+	err := r.db.WithContext(ctx).Select("nip", "nama", "sekolah_id").
+		Where("nip IN ? OR (nip IS NULL AND sekolah_id IN ?)", nip, ids).Find(&items).Error
+	return items, err
+}
+
+func (r *pendidikRepository) TambahBanyak(ctx context.Context, items []entities.Pendidik) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.CreateInBatches(&items, 500).Error
 	})
 }

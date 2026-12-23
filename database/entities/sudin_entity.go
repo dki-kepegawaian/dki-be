@@ -16,6 +16,9 @@ type Sudin struct {
 	KontakEmail   string `gorm:"type:varchar(255)" json:"kontak_email"`
 	JamLayanan    string `gorm:"type:varchar(100)" json:"jam_layanan"`
 
+	// Daftar tetap dari pkg/wilayah, bukan kolom; diisi di GET /api/sudin.
+	Kecamatan []string `gorm:"-" json:"kecamatan,omitempty"`
+
 	Timestamp
 }
 

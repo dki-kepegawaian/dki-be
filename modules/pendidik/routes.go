@@ -22,5 +22,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r.GET("", semua, c.Daftar)
 	r.GET("/:id", semua, c.Detail)
 	r.POST("", pengelola, c.Tambah)
+	r.GET("/templat", pengelola, c.Templat)
+	r.POST("/impor", pengelola, c.Impor)
 	r.PUT("/:id", pengelola, c.Ubah)
 }

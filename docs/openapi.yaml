@@ -519,6 +519,56 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/sekolah/templat:
+    get:
+      tags: [Sekolah]
+      summary: Unduh templat impor .xlsx
+      description: Hanya `staf_sudin` dan `admin` (`sudin_id` wajib). Berisi daftar kecamatan Sudin tujuan.
+      parameters:
+        - name: sudin_id
+          in: query
+          description: Wajib untuk admin, diabaikan untuk staf Sudin
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Spreadsheet templat dengan lembar petunjuk
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/sekolah/impor:
+    post:
+      tags: [Sekolah]
+      summary: Impor dari spreadsheet
+      description: |
+        Hanya `staf_sudin` dan `admin`. `simpan=false` hanya memeriksa; `simpan=true` menyimpan baris valid.
+        Baris bermasalah dilaporkan di `galat` dan tidak menggagalkan baris lain. Data yang sudah terdaftar tidak ditimpa.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [berkas]
+              properties:
+                berkas: { type: string, format: binary, description: "Berkas .xlsx dari templat, maks. 10 MB" }
+                simpan: { type: boolean, default: false }
+                sudin_id: { type: string, format: uuid, description: Wajib untuk admin }
+      responses:
+        "200":
+          description: Hasil pemeriksaan atau penyimpanan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AnjabImporHasil" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
   /api/sekolah/{id}:
     get:
       tags: [Sekolah]
@@ -705,6 +755,50 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+
+  /api/pendidik/templat:
+    get:
+      tags: [Pendidik]
+      summary: Unduh templat impor .xlsx
+      description: Hanya `staf_sudin` dan `admin`.
+      responses:
+        "200":
+          description: Spreadsheet templat dengan lembar petunjuk
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/pendidik/impor:
+    post:
+      tags: [Pendidik]
+      summary: Impor dari spreadsheet
+      description: |
+        Hanya `staf_sudin` dan `admin`. `simpan=false` hanya memeriksa; `simpan=true` menyimpan baris valid.
+        Baris bermasalah dilaporkan di `galat` dan tidak menggagalkan baris lain. Data yang sudah terdaftar tidak ditimpa.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [berkas]
+              properties:
+                berkas: { type: string, format: binary, description: "Berkas .xlsx dari templat, maks. 10 MB" }
+                simpan: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Hasil pemeriksaan atau penyimpanan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AnjabImporHasil" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 
   /api/pendidik/{id}:
     get:
@@ -4505,6 +4599,7 @@ components:
         kontak_telepon: { type: string, example: "(021) 5550 0145" }
         kontak_email: { type: string }
         jam_layanan: { type: string, example: "Senin-Jumat, 08.00-16.00" }
+        kecamatan: { type: array, items: { type: string }, description: Hanya dari GET /api/sudin }
 
     Sekolah:
       type: object

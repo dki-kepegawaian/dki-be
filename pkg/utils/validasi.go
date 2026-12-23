@@ -27,13 +27,28 @@ func init() {
 	})
 }
 
+// Isian adalah satu kolom (nama JSON) yang melanggar aturan binding.
+type Isian struct{ Kolom, Pesan string }
+
+// GalatIsian mengurai galat validator per kolom; kosong bila err bukan galat validasi.
+func GalatIsian(err error) []Isian {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) {
+		return nil
+	}
+	out := make([]Isian, 0, len(ve))
+	for _, e := range ve {
+		out = append(out, Isian{e.Field(), aturan(e)})
+	}
+	return out
+}
+
 // ErrValidasi mengubah galat ShouldBind menjadi 400 dengan pesan berbahasa Indonesia.
 func ErrValidasi(err error) error {
-	var ve validator.ValidationErrors
-	if errors.As(err, &ve) {
-		pesan := make([]string, 0, len(ve))
-		for _, e := range ve {
-			pesan = append(pesan, strings.ReplaceAll(e.Field(), "_", " ")+" "+aturan(e))
+	if daftar := GalatIsian(err); len(daftar) > 0 {
+		pesan := make([]string, 0, len(daftar))
+		for _, g := range daftar {
+			pesan = append(pesan, strings.ReplaceAll(g.Kolom, "_", " ")+" "+g.Pesan)
 		}
 		return ErrBadRequest(strings.Join(pesan, "; "))
 	}

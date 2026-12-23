@@ -10,6 +10,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/pendidik/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/halaman"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
@@ -20,6 +21,8 @@ type PendidikController interface {
 	Detail(ctx *gin.Context)
 	Tambah(ctx *gin.Context)
 	Ubah(ctx *gin.Context)
+	Templat(ctx *gin.Context)
+	Impor(ctx *gin.Context)
 }
 
 type pendidikController struct {
@@ -93,4 +96,27 @@ func (c *pendidikController) Ubah(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengubah pendidik", tampilan(middlewares.Actor(ctx), item)))
+}
+
+func (c *pendidikController) Templat(ctx *gin.Context) {
+	data, err := c.service.Templat()
+	if err != nil {
+		utils.RespondError(ctx, "gagal membuat templat", err)
+		return
+	}
+	impor.Unduh(ctx, data, "templat_guru.xlsx")
+}
+
+func (c *pendidikController) Impor(ctx *gin.Context) {
+	var req impor.Request
+	if err := ctx.ShouldBind(&req); err != nil {
+		utils.RespondError(ctx, "berkas impor tidak valid", utils.ErrValidasi(err))
+		return
+	}
+	res, err := c.service.Impor(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengimpor guru", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("hasil impor guru", res))
 }

@@ -22,6 +22,8 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	pengelola := middlewares.Authorize(db, constants.ENUM_ROLE_STAF_SUDIN, constants.ENUM_ROLE_ADMIN)
 	r.POST("", pengelola, c.Tambah)
+	r.GET("/templat", pengelola, c.Templat)
+	r.POST("/impor", pengelola, c.Impor)
 	r.PUT("/:id", pengelola, c.Ubah)
 	server.GET("/api/sudin", middlewares.Authenticate(jwt), middlewares.Authorize(db), c.DaftarSudin)
 	server.PUT("/api/sudin/:id/kontak", middlewares.Authenticate(jwt), pengelola, c.UbahKontakSudin)

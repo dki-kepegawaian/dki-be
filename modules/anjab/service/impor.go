@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/hitung"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
@@ -23,9 +23,6 @@ const (
 	lembarSekolah = "Sekolah"
 	lembarRombel  = "Rombel"
 	lembarGuru    = "Guru"
-
-	maksUkuranImpor = 10 << 20
-	maksBarisImpor  = 20000
 )
 
 var (
@@ -38,11 +35,6 @@ var (
 	polaAngka = regexp.MustCompile(`^\d+$`)
 	polaNPSN  = regexp.MustCompile(`^\d{8}$`)
 	romawi    = map[string]int{"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12}
-	statusPeg = map[string]string{
-		"PNS": entities.StatusKepegawaianPNS, "PPPK": entities.StatusKepegawaianPPPK,
-		"PPPK_PW": entities.StatusKepegawaianPPPKPW, "PPPK PW": entities.StatusKepegawaianPPPKPW,
-		"PPPK PARUH WAKTU": entities.StatusKepegawaianPPPKPW, "KKI": entities.StatusKepegawaianKKI,
-	}
 )
 
 func (s *anjabService) Templat(ctx context.Context, actor entities.User, id string) ([]byte, string, error) {
@@ -116,93 +108,6 @@ func mustCol(n int) string {
 	return c
 }
 
-// lembarData adalah isi satu lembar: baris data (tanpa header) beserta nomor baris Excel-nya.
-type lembarData struct {
-	nama  string
-	idx   map[string]int
-	baris [][]string
-	nomor []int
-}
-
-func (l lembarData) sel(row []string, kolom string) string {
-	i := l.idx[kolom]
-	if i >= len(row) {
-		return ""
-	}
-	return strings.TrimSpace(row[i])
-}
-
-// bacaLembar membaca lembar baris demi baris dan hanya menyimpan kolom yang dipakai,
-// supaya berkas yang direkayasa (sel di kolom jauh, jutaan baris) tidak menghabiskan memori.
-func bacaLembar(f *excelize.File, nama string, kolom []string) (lembarData, error) {
-	l := lembarData{nama: nama, idx: map[string]int{}}
-	rows, err := f.Rows(nama)
-	if err != nil {
-		return l, utils.ErrBadRequest("lembar " + nama + " tidak ditemukan; pakai templat resmi")
-	}
-	defer rows.Close()
-	lebar, n := 0, 0
-	for rows.Next() {
-		n++
-		if n > maksBarisImpor+1 {
-			return l, utils.ErrBadRequest(fmt.Sprintf("maksimal %d baris per impor", maksBarisImpor))
-		}
-		row, err := rows.Columns(excelize.Options{RawCellValue: true})
-		if err != nil {
-			return l, utils.ErrBadRequest("lembar " + nama + " tidak bisa dibaca; pakai templat resmi")
-		}
-		if n == 1 {
-			header := map[string]int{}
-			for i, h := range row {
-				header[strings.ToLower(strings.TrimSpace(h))] = i
-			}
-			for _, k := range kolom {
-				i, ok := header[strings.ToLower(k)]
-				if !ok {
-					return l, utils.ErrBadRequest(fmt.Sprintf("kolom %q tidak ada di lembar %s; pakai templat resmi", k, nama))
-				}
-				l.idx[k] = i
-				lebar = max(lebar, i+1)
-			}
-			continue
-		}
-		if len(row) > lebar {
-			row = row[:lebar]
-		}
-		kosong := true
-		for _, v := range row {
-			if strings.TrimSpace(v) != "" {
-				kosong = false
-				break
-			}
-		}
-		if kosong {
-			continue
-		}
-		l.baris = append(l.baris, append([]string(nil), row...))
-		l.nomor = append(l.nomor, n)
-	}
-	if n == 0 {
-		return l, utils.ErrBadRequest("lembar " + nama + " kosong; pakai templat resmi")
-	}
-	return l, nil
-}
-
-// pemeriksa mengumpulkan galat per baris.
-type pemeriksa struct {
-	galat []dto.GalatImpor
-	salah map[string]bool // "lembar:baris"
-}
-
-func (p *pemeriksa) tambah(lembar string, baris int, kolom, nilai, masalah string) {
-	p.galat = append(p.galat, dto.GalatImpor{Baris: baris, Lembar: lembar, Kolom: kolom, Nilai: nilai, Masalah: masalah})
-	p.salah[fmt.Sprintf("%s:%d", lembar, baris)] = true
-}
-
-func (p *pemeriksa) valid(lembar string, baris int) bool {
-	return !p.salah[fmt.Sprintf("%s:%d", lembar, baris)]
-}
-
 func angka(s string, minV, maxV int) (int, bool) {
 	if s == "" {
 		return 0, false
@@ -212,29 +117,6 @@ func angka(s string, minV, maxV int) (int, bool) {
 		return 0, false
 	}
 	return int(f), true
-}
-
-// tanggalSel menerima YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, atau nomor seri tanggal Excel.
-func tanggalSel(s string) (*time.Time, bool) {
-	if s == "" {
-		return nil, true
-	}
-	var t time.Time
-	var err error
-	if f, e := strconv.ParseFloat(s, 64); e == nil {
-		t, err = excelize.ExcelDateToTime(f, false)
-	} else {
-		for _, layout := range []string{"2006-01-02", "02/01/2006", "02-01-2006"} {
-			if t, err = time.Parse(layout, s); err == nil {
-				break
-			}
-		}
-	}
-	if err != nil || t.Year() < 1940 || t.Year() > 2100 {
-		return nil, false
-	}
-	t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	return &t, true
 }
 
 type guruImpor struct {
@@ -257,14 +139,7 @@ type rombelImpor struct {
 }
 
 func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string, req dto.ImporRequest) (dto.ImporResponse, error) {
-	res := dto.ImporResponse{NamaBerkas: filepath.Base(strings.ReplaceAll(req.Berkas.Filename, "\\", "/")), Galat: []dto.GalatImpor{}}
-	if req.Berkas.Size > maksUkuranImpor {
-		return res, utils.ErrBadRequest("ukuran berkas maksimal 10 MB")
-	}
-	if !strings.EqualFold(filepath.Ext(req.Berkas.Filename), ".xlsx") {
-		return res, utils.ErrBadRequest("berkas harus spreadsheet .xlsx dari templat resmi")
-	}
-
+	res := dto.ImporResponse{NamaBerkas: impor.NamaBerkas(req.Berkas), Galat: []dto.GalatImpor{}}
 	p, err := s.repo.GetPeriode(ctx, nil, actor, id, false)
 	if err != nil {
 		return res, err
@@ -273,32 +148,27 @@ func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string
 		return res, utils.ErrConflict("impor hanya bisa sebelum masa pembaruan dibuka")
 	}
 
-	src, err := req.Berkas.Open()
+	f, err := impor.Buka(req.Berkas)
 	if err != nil {
 		return res, err
-	}
-	defer src.Close()
-	f, err := excelize.OpenReader(src, excelize.Options{UnzipSizeLimit: 100 << 20, UnzipXMLSizeLimit: 50 << 20})
-	if err != nil {
-		return res, utils.ErrBadRequest("berkas bukan spreadsheet .xlsx yang valid")
 	}
 	defer f.Close()
 
-	lSekolah, err := bacaLembar(f, lembarSekolah, kolomSekolah)
+	lSekolah, err := impor.BacaLembar(f, lembarSekolah, kolomSekolah)
 	if err != nil {
 		return res, err
 	}
-	lRombel, err := bacaLembar(f, lembarRombel, kolomRombel)
+	lRombel, err := impor.BacaLembar(f, lembarRombel, kolomRombel)
 	if err != nil {
 		return res, err
 	}
-	lGuru, err := bacaLembar(f, lembarGuru, kolomGuru)
+	lGuru, err := impor.BacaLembar(f, lembarGuru, kolomGuru)
 	if err != nil {
 		return res, err
 	}
-	res.TotalBaris = len(lSekolah.baris) + len(lRombel.baris) + len(lGuru.baris)
-	if res.TotalBaris > maksBarisImpor {
-		return res, utils.ErrBadRequest(fmt.Sprintf("maksimal %d baris per impor", maksBarisImpor))
+	res.TotalBaris = len(lSekolah.Baris) + len(lRombel.Baris) + len(lGuru.Baris)
+	if res.TotalBaris > impor.MaksBaris {
+		return res, utils.ErrBadRequest(fmt.Sprintf("maksimal %d baris per impor", impor.MaksBaris))
 	}
 
 	semua, err := s.repo.SekolahSudin(ctx, nil, p.SudinID, urutanJenjang)
@@ -312,17 +182,17 @@ func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string
 		sekolahID[sk.ID] = true
 	}
 
-	pm := &pemeriksa{salah: map[string]bool{}}
+	pm := impor.PemeriksaBaru()
 	// cekNPSN memvalidasi kolom NPSN dan mengembalikan sekolahnya.
 	cekNPSN := func(lembar string, baris int, npsn string) (entities.Sekolah, bool) {
 		sk, ok := sekolahNPSN[npsn]
 		switch {
 		case !polaNPSN.MatchString(npsn):
-			pm.tambah(lembar, baris, "NPSN", npsn, "NPSN harus 8 digit")
+			pm.Tambah(lembar, baris, "NPSN", npsn, "NPSN harus 8 digit")
 		case !ok:
-			pm.tambah(lembar, baris, "NPSN", npsn, "NPSN tidak terdaftar di Sudin ini")
+			pm.Tambah(lembar, baris, "NPSN", npsn, "NPSN tidak terdaftar di Sudin ini")
 		case !dalamJenjang(p, sk.Jenjang):
-			pm.tambah(lembar, baris, "NPSN", npsn, "jenjang "+sk.Jenjang+" tidak termasuk periode ini")
+			pm.Tambah(lembar, baris, "NPSN", npsn, "jenjang "+sk.Jenjang+" tidak termasuk periode ini")
 		default:
 			return sk, true
 		}
@@ -331,56 +201,56 @@ func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string
 
 	peserta := map[uuid.UUID]bool{}
 	seenNPSN := map[string]bool{}
-	for i, row := range lSekolah.baris {
-		b := lSekolah.nomor[i]
-		npsn := lSekolah.sel(row, "NPSN")
+	for i, row := range lSekolah.Baris {
+		b := lSekolah.Nomor[i]
+		npsn := lSekolah.Sel(row, "NPSN")
 		sk, ok := cekNPSN(lembarSekolah, b, npsn)
 		if ok && seenNPSN[npsn] {
-			pm.tambah(lembarSekolah, b, "NPSN", npsn, "NPSN ganda di lembar Sekolah")
+			pm.Tambah(lembarSekolah, b, "NPSN", npsn, "NPSN ganda di lembar Sekolah")
 		}
-		if j := strings.ToUpper(lSekolah.sel(row, "Jenjang")); ok && j != "" && j != sk.Jenjang {
-			pm.tambah(lembarSekolah, b, "Jenjang", j, "tidak sesuai data sekolah ("+sk.Jenjang+")")
+		if j := strings.ToUpper(lSekolah.Sel(row, "Jenjang")); ok && j != "" && j != sk.Jenjang {
+			pm.Tambah(lembarSekolah, b, "Jenjang", j, "tidak sesuai data sekolah ("+sk.Jenjang+")")
 		}
 		seenNPSN[npsn] = true
-		if pm.valid(lembarSekolah, b) {
+		if pm.Valid(lembarSekolah, b) {
 			peserta[sk.ID] = true
 		}
 	}
 
 	var rombel []rombelImpor
 	seenTingkat := map[string]bool{}
-	for i, row := range lRombel.baris {
-		b := lRombel.nomor[i]
-		sk, ok := cekNPSN(lembarRombel, b, lRombel.sel(row, "NPSN"))
-		tRaw := lRombel.sel(row, "Tingkat")
+	for i, row := range lRombel.Baris {
+		b := lRombel.Nomor[i]
+		sk, ok := cekNPSN(lembarRombel, b, lRombel.Sel(row, "NPSN"))
+		tRaw := lRombel.Sel(row, "Tingkat")
 		tingkat, okT := angka(tRaw, 1, 12)
 		if !okT {
 			tingkat, okT = romawi[strings.ToUpper(tRaw)]
 		}
 		if r := rentangTingkat[sk.Jenjang]; ok && (!okT || tingkat < r[0] || tingkat > r[1]) {
-			pm.tambah(lembarRombel, b, "Tingkat", tRaw, fmt.Sprintf("tingkat %s harus %d–%d", sk.Jenjang, r[0], r[1]))
+			pm.Tambah(lembarRombel, b, "Tingkat", tRaw, fmt.Sprintf("tingkat %s harus %d–%d", sk.Jenjang, r[0], r[1]))
 		}
-		jr, okR := angka(lRombel.sel(row, "Jumlah Rombel"), 0, 200)
+		jr, okR := angka(lRombel.Sel(row, "Jumlah Rombel"), 0, 200)
 		if !okR {
-			pm.tambah(lembarRombel, b, "Jumlah Rombel", lRombel.sel(row, "Jumlah Rombel"), "harus bilangan bulat 0–200")
+			pm.Tambah(lembarRombel, b, "Jumlah Rombel", lRombel.Sel(row, "Jumlah Rombel"), "harus bilangan bulat 0–200")
 		}
-		js, okS := angka(lRombel.sel(row, "Jumlah Siswa"), 0, 20000)
+		js, okS := angka(lRombel.Sel(row, "Jumlah Siswa"), 0, 20000)
 		if !okS {
-			pm.tambah(lembarRombel, b, "Jumlah Siswa", lRombel.sel(row, "Jumlah Siswa"), "harus bilangan bulat 0–20000")
+			pm.Tambah(lembarRombel, b, "Jumlah Siswa", lRombel.Sel(row, "Jumlah Siswa"), "harus bilangan bulat 0–20000")
 		}
 		k := fmt.Sprintf("%s|%d", sk.NPSN, tingkat)
 		if ok && okT && seenTingkat[k] {
-			pm.tambah(lembarRombel, b, "Tingkat", tRaw, "tingkat ganda untuk sekolah ini")
+			pm.Tambah(lembarRombel, b, "Tingkat", tRaw, "tingkat ganda untuk sekolah ini")
 		}
 		seenTingkat[k] = true
-		if pm.valid(lembarRombel, b) {
+		if pm.Valid(lembarRombel, b) {
 			rombel = append(rombel, rombelImpor{sk.ID, entities.AnjabRombel{Tingkat: tingkat, JumlahRombel: jr, JumlahSiswa: js}})
 		}
 	}
 
 	var nips []string
-	for _, row := range lGuru.baris {
-		if nip := strings.Join(strings.Fields(lGuru.sel(row, "NIP")), ""); nip != "" {
+	for _, row := range lGuru.Baris {
+		if nip := strings.Join(strings.Fields(lGuru.Sel(row, "NIP")), ""); nip != "" {
 			nips = append(nips, nip)
 		}
 	}
@@ -397,72 +267,72 @@ func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string
 
 	var guru []guruImpor
 	seenNIP := map[string]bool{}
-	for i, row := range lGuru.baris {
-		b := lGuru.nomor[i]
-		sk, _ := cekNPSN(lembarGuru, b, lGuru.sel(row, "NPSN"))
+	for i, row := range lGuru.Baris {
+		b := lGuru.Nomor[i]
+		sk, _ := cekNPSN(lembarGuru, b, lGuru.Sel(row, "NPSN"))
 		g := guruImpor{
-			sekolah: sk, nip: strings.Join(strings.Fields(lGuru.sel(row, "NIP")), ""), nik: lGuru.sel(row, "NIK"),
-			nama: rapikan(lGuru.sel(row, "Nama")), golongan: lGuru.sel(row, "Golongan"),
-			mapelSK: rapikan(lGuru.sel(row, "Mapel SK")), mapelRiil: rapikan(lGuru.sel(row, "Mapel Riil")),
+			sekolah: sk, nip: strings.Join(strings.Fields(lGuru.Sel(row, "NIP")), ""), nik: lGuru.Sel(row, "NIK"),
+			nama: rapikan(lGuru.Sel(row, "Nama")), golongan: lGuru.Sel(row, "Golongan"),
+			mapelSK: rapikan(lGuru.Sel(row, "Mapel SK")), mapelRiil: rapikan(lGuru.Sel(row, "Mapel Riil")),
 		}
-		stRaw := lGuru.sel(row, "Status Kepegawaian")
-		g.status = statusPeg[strings.ToUpper(rapikan(stRaw))]
+		stRaw := lGuru.Sel(row, "Status Kepegawaian")
+		g.status = impor.StatusKepegawaian(stRaw)
 		if g.status == "" {
-			pm.tambah(lembarGuru, b, "Status Kepegawaian", stRaw, "harus PNS, PPPK, PPPK_PW, atau KKI")
+			pm.Tambah(lembarGuru, b, "Status Kepegawaian", stRaw, "harus PNS, PPPK, PPPK_PW, atau KKI")
 		}
 		switch {
 		case g.nip == "" && (g.status == entities.StatusKepegawaianPNS || g.status == entities.StatusKepegawaianPPPK):
-			pm.tambah(lembarGuru, b, "NIP", "(kosong)", "NIP wajib untuk PNS dan PPPK")
+			pm.Tambah(lembarGuru, b, "NIP", "(kosong)", "NIP wajib untuk PNS dan PPPK")
 		case g.nip != "" && (len(g.nip) != 18 || !polaAngka.MatchString(g.nip)):
-			pm.tambah(lembarGuru, b, "NIP", lGuru.sel(row, "NIP"), "NIP harus 18 digit")
+			pm.Tambah(lembarGuru, b, "NIP", lGuru.Sel(row, "NIP"), "NIP harus 18 digit")
 		case g.nip != "" && seenNIP[g.nip]:
-			pm.tambah(lembarGuru, b, "NIP", lGuru.sel(row, "NIP"), "NIP ganda di lembar Guru")
+			pm.Tambah(lembarGuru, b, "NIP", lGuru.Sel(row, "NIP"), "NIP ganda di lembar Guru")
 		case nipLain[g.nip]:
-			pm.tambah(lembarGuru, b, "NIP", lGuru.sel(row, "NIP"), "NIP terdaftar di sekolah di luar Sudin ini")
+			pm.Tambah(lembarGuru, b, "NIP", lGuru.Sel(row, "NIP"), "NIP terdaftar di sekolah di luar Sudin ini")
 		}
 		if g.nip != "" {
 			seenNIP[g.nip] = true
 		}
 		switch {
 		case g.nik == "":
-			pm.tambah(lembarGuru, b, "NIK", "(kosong)", "NIK wajib diisi")
+			pm.Tambah(lembarGuru, b, "NIK", "(kosong)", "NIK wajib diisi")
 		case len(g.nik) != 16 || !polaAngka.MatchString(g.nik):
-			pm.tambah(lembarGuru, b, "NIK", g.nik, "NIK harus 16 digit")
+			pm.Tambah(lembarGuru, b, "NIK", g.nik, "NIK harus 16 digit")
 		}
 		if g.nama == "" || len([]rune(g.nama)) > 150 {
-			pm.tambah(lembarGuru, b, "Nama", g.nama, "nama wajib diisi, maksimal 150 karakter")
+			pm.Tambah(lembarGuru, b, "Nama", g.nama, "nama wajib diisi, maksimal 150 karakter")
 		}
 		if len(g.golongan) > 10 {
-			pm.tambah(lembarGuru, b, "Golongan", g.golongan, "maksimal 10 karakter")
+			pm.Tambah(lembarGuru, b, "Golongan", g.golongan, "maksimal 10 karakter")
 		}
 		var ok bool
-		if g.lahir, ok = tanggalSel(lGuru.sel(row, "Tanggal Lahir")); !ok {
-			pm.tambah(lembarGuru, b, "Tanggal Lahir", lGuru.sel(row, "Tanggal Lahir"), "format tanggal harus YYYY-MM-DD")
+		if g.lahir, ok = impor.Tanggal(lGuru.Sel(row, "Tanggal Lahir")); !ok {
+			pm.Tambah(lembarGuru, b, "Tanggal Lahir", lGuru.Sel(row, "Tanggal Lahir"), "format tanggal harus YYYY-MM-DD")
 		}
-		if g.tmtCPNS, ok = tanggalSel(lGuru.sel(row, "TMT CPNS")); !ok {
-			pm.tambah(lembarGuru, b, "TMT CPNS", lGuru.sel(row, "TMT CPNS"), "format tanggal harus YYYY-MM-DD")
+		if g.tmtCPNS, ok = impor.Tanggal(lGuru.Sel(row, "TMT CPNS")); !ok {
+			pm.Tambah(lembarGuru, b, "TMT CPNS", lGuru.Sel(row, "TMT CPNS"), "format tanggal harus YYYY-MM-DD")
 		}
 		if g.mapelSK == "" || len([]rune(g.mapelSK)) > 100 {
-			pm.tambah(lembarGuru, b, "Mapel SK", g.mapelSK, "mapel SK wajib diisi, maksimal 100 karakter")
+			pm.Tambah(lembarGuru, b, "Mapel SK", g.mapelSK, "mapel SK wajib diisi, maksimal 100 karakter")
 		}
 		if len([]rune(g.mapelRiil)) > 100 {
-			pm.tambah(lembarGuru, b, "Mapel Riil", g.mapelRiil, "maksimal 100 karakter")
+			pm.Tambah(lembarGuru, b, "Mapel Riil", g.mapelRiil, "maksimal 100 karakter")
 		}
-		if v := lGuru.sel(row, "JP Riil"); v != "" {
+		if v := lGuru.Sel(row, "JP Riil"); v != "" {
 			if g.jpRiil, ok = angka(v, 0, 60); !ok {
-				pm.tambah(lembarGuru, b, "JP Riil", v, "harus bilangan bulat 0–60")
+				pm.Tambah(lembarGuru, b, "JP Riil", v, "harus bilangan bulat 0–60")
 			}
 		}
-		if pm.valid(lembarGuru, b) {
+		if pm.Valid(lembarGuru, b) {
 			guru = append(guru, g)
 		}
 	}
 
-	res.Galat = pm.galat
-	res.BarisBermasalah = len(pm.salah)
+	res.Galat = pm.Galat
+	res.BarisBermasalah = pm.JumlahSalah()
 	res.BarisValid = res.TotalBaris - res.BarisBermasalah
 	res.PerLembar = map[string]int{
-		lembarSekolah: len(lSekolah.baris) - hitungSalah(pm, lembarSekolah, lSekolah.nomor),
+		lembarSekolah: len(lSekolah.Baris) - hitungSalah(pm, lembarSekolah, lSekolah.Nomor),
 		lembarRombel:  len(rombel),
 		lembarGuru:    len(guru),
 	}
@@ -525,10 +395,10 @@ func (s *anjabService) Impor(ctx context.Context, actor entities.User, id string
 	return res, nil
 }
 
-func hitungSalah(pm *pemeriksa, lembar string, nomor []int) int {
+func hitungSalah(pm *impor.Pemeriksa, lembar string, nomor []int) int {
 	n := 0
 	for _, b := range nomor {
-		if !pm.valid(lembar, b) {
+		if !pm.Valid(lembar, b) {
 			n++
 		}
 	}

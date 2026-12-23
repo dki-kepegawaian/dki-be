@@ -24,6 +24,7 @@ func Migrate(db *gorm.DB) error {
 		&entities.DapodikRiwayat{},
 		&entities.KinerjaPenilaian{},
 		&entities.KinerjaRiwayat{},
+		&entities.KinerjaLogbook{},
 		&entities.AnjabPeriode{},
 		&entities.AnjabBeban{},
 		&entities.AnjabSekolah{},

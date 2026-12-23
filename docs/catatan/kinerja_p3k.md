@@ -34,3 +34,15 @@ Pimpinan dan admin hanya membaca. Data di luar scope menghasilkan 404. PDF diund
 3. Siapa pejabat penilai sebenarnya: Kepala Sudin (KP2) atau kepala sekolah (notifikasi di layar sekolah menyebut "siap ditandatangani kepala sekolah")?
 4. Apakah ada tenggat per periode yang perlu disimpan (mis. 19 Desember) dan diingatkan lewat notifikasi?
 5. Perlukah "Unduh rekap" KP4 sebagai berkas?
+
+## Logbook harian
+
+Berdiri sendiri di bawah `/api/kinerja-p3k/logbook` dan tidak memengaruhi nilai BerAKHLAK per semester. Alur: operator mencatat (`draf`) → mengajukan sebulan sekaligus (`diajukan`) → staf Sudin menilai (`terverifikasi`) atau mengembalikan (`perlu_perbaikan`). Menyimpan perbaikan mengubah status ke `draf`, lalu diajukan ulang.
+
+Asumsi yang menunggu konfirmasi:
+
+- Format resmi logbook belum ada. Isian saat ini: tanggal, status hari, uraian, capaian, dan bukti (opsional, PDF/JPG/PNG).
+- Satu catatan per pegawai per hari.
+- Staf Sudin menilai tiap hari hadir dengan satu angka 1–5, bukan tujuh parameter BerAKHLAK. Izin, cuti, sakit, dan libur disetujui tanpa nilai dan tidak masuk rata-rata.
+- Nilai logbook tidak dihitung ke nilai akhir semester.
+- Status izin/cuti/sakit/libur diisi operator; belum ditarik otomatis dari modul Cuti atau kalender libur.

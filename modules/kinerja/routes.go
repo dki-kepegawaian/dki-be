@@ -12,6 +12,7 @@ import (
 
 func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	c := do.MustInvoke[controller.KinerjaController](injector)
+	l := do.MustInvoke[controller.LogbookController](injector)
 	jwt := do.MustInvokeNamed[service.JWTService](injector, constants.JWTService)
 	db := do.MustInvokeNamed[*gorm.DB](injector, constants.DB)
 
@@ -31,4 +32,14 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	r.POST("/:id/final", staf, c.Finalkan)
 	r.POST("/:id/buka-kembali", staf, c.BukaKembali)
+
+	// Logbook harian
+	r.GET("/logbook", semua, l.Bulan)
+	r.GET("/logbook/rekap", semua, l.Rekap)
+	r.POST("/logbook", operator, l.Buat)
+	r.POST("/logbook/ajukan", operator, l.Ajukan)
+	r.PUT("/logbook/:id", operator, l.Ubah)
+	r.DELETE("/logbook/:id", operator, l.Hapus)
+	r.POST("/logbook/:id/setujui", staf, l.Setujui)
+	r.POST("/logbook/:id/kembalikan", staf, l.Kembalikan)
 }

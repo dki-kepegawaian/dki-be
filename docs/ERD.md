@@ -780,6 +780,30 @@ erDiagram
         text catatan
         timestamptz created_at
     }
+
+    pendidik ||--o{ kinerja_logbook : "satu catatan per hari"
+    sekolah ||--o{ kinerja_logbook : ""
+    dokumen ||--o| kinerja_logbook : "bukti"
+    users ||--o{ kinerja_logbook : "dibuat_oleh / diperiksa_oleh"
+
+    kinerja_logbook {
+        uuid id PK
+        uuid pendidik_id FK "UK dengan tanggal"
+        date tanggal
+        uuid sekolah_id FK
+        varchar kehadiran "hadir, izin, cuti, sakit, libur"
+        text uraian
+        text capaian
+        varchar status "draf, diajukan, perlu_perbaikan, terverifikasi"
+        uuid bukti_id FK
+        int nilai "1-5, kosong untuk hari tidak aktif"
+        text catatan "dari Sudin"
+        uuid dibuat_oleh FK
+        uuid diperiksa_oleh FK
+        timestamptz diperiksa_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
 
 ### Alur status Kinerja P3K PW

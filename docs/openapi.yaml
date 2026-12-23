@@ -3825,6 +3825,230 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/kinerja-p3k/logbook:
+    get:
+      tags: [Kinerja P3K PW]
+      summary: Logbook seorang pegawai pada satu bulan
+      description: "Semua peran, ter-scope. Terbaru dulu."
+      parameters:
+        - { name: pendidik_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: bulan, in: query, required: true, schema: { type: string, example: "2026-12" } }
+      responses:
+        "200":
+          description: "Logbook"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaLogbookBulan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Kinerja P3K PW]
+      summary: Tambah catatan logbook (operator sekolah)
+      description: "Satu catatan per pegawai per hari (409 bila sudah ada). Status awal `draf`. Hari hadir tidak boleh di masa depan."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [pendidik_id, tanggal, kehadiran]
+              properties:
+                pendidik_id: { type: string, format: uuid }
+                tanggal: { type: string, format: date }
+                kehadiran: { type: string, enum: [hadir, izin, cuti, sakit, libur] }
+                uraian: { type: string, maxLength: 2000, description: Wajib bila hadir }
+                capaian: { type: string, maxLength: 1000, description: "Wajib bila hadir; diabaikan untuk hari tidak aktif" }
+                bukti: { type: string, format: binary, description: "PDF/JPG/PNG, maks 10 MB" }
+      responses:
+        "201":
+          description: "Tersimpan"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaLogbook" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/kinerja-p3k/logbook/rekap:
+    get:
+      tags: [Kinerja P3K PW]
+      summary: Rekap logbook bulanan per pegawai
+      description: "Semua peran, ter-scope. Pegawai dengan catatan `diajukan` tampil dulu."
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - { name: bulan, in: query, required: true, schema: { type: string, example: "2026-12" } }
+        - { name: search, in: query, description: Nama pegawai, schema: { type: string } }
+      responses:
+        "200":
+          description: "Rekap berhalaman"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Paginated"
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/KinerjaLogbookRekap" } }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/kinerja-p3k/logbook/ajukan:
+    post:
+      tags: [Kinerja P3K PW]
+      summary: Ajukan semua draf satu bulan ke Sudin (operator sekolah)
+      description: "Semua `draf` pada bulan itu menjadi `diajukan`; hari tanpa catatan tidak menghalangi. Staf Sudin mendapat satu notifikasi. 400 bila tidak ada draf."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pendidik_id, bulan]
+              properties:
+                pendidik_id: { type: string, format: uuid }
+                bulan: { type: string, example: "2026-12" }
+      responses:
+        "200":
+          description: "Diajukan"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { jumlah: { type: integer } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/kinerja-p3k/logbook/{id}:
+    put:
+      tags: [Kinerja P3K PW]
+      summary: Ubah catatan logbook (operator sekolah)
+      description: "Hanya status `draf` atau `perlu_perbaikan`; hasilnya `draf`. Bukti kosong = bukti lama dipertahankan."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [tanggal, kehadiran]
+              properties:
+                tanggal: { type: string, format: date }
+                kehadiran: { type: string, enum: [hadir, izin, cuti, sakit, libur] }
+                uraian: { type: string, maxLength: 2000, description: Wajib bila hadir }
+                capaian: { type: string, maxLength: 1000, description: "Wajib bila hadir; diabaikan untuk hari tidak aktif" }
+                bukti: { type: string, format: binary, description: "PDF/JPG/PNG, maks 10 MB" }
+      responses:
+        "200":
+          description: "Tersimpan"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaLogbook" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Kinerja P3K PW]
+      summary: Hapus catatan logbook (operator sekolah)
+      description: "Hanya status `draf`. Bukti ikut dihapus."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: "Dihapus"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { type: "null" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/kinerja-p3k/logbook/{id}/setujui:
+    post:
+      tags: [Kinerja P3K PW]
+      summary: Setujui dan nilai catatan (staf Sudin)
+      description: "`diajukan` → `terverifikasi`. `nilai` wajib untuk hari hadir, diabaikan untuk hari tidak aktif."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nilai: { type: [integer, "null"], minimum: 1, maximum: 5 }
+      responses:
+        "200":
+          description: "Terverifikasi"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaLogbook" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/kinerja-p3k/logbook/{id}/kembalikan:
+    post:
+      tags: [Kinerja P3K PW]
+      summary: Kembalikan catatan untuk diperbaiki (staf Sudin)
+      description: "`diajukan` → `perlu_perbaikan`. Operator sekolah mendapat notifikasi."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [catatan]
+              properties:
+                catatan: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: "Dikembalikan"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/KinerjaLogbook" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   # fragmen: arsip
   /api/arsip:
     get:
@@ -5220,6 +5444,44 @@ components:
         updated_at: { type: string, format: date-time }
 
     # fragmen: kinerja_p3k
+    KinerjaLogbook:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tanggal: { type: string, format: date }
+        kehadiran: { type: string, enum: [hadir, izin, cuti, sakit, libur] }
+        uraian: { type: string }
+        capaian: { type: string }
+        status: { type: string, enum: [draf, diajukan, perlu_perbaikan, terverifikasi] }
+        bukti: { $ref: "#/components/schemas/Dokumen" }
+        nilai: { type: [integer, "null"], minimum: 1, maximum: 5 }
+        catatan: { type: string, description: Catatan perbaikan dari Sudin }
+        diperiksa_at: { type: [string, "null"], format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    KinerjaLogbookBulan:
+      type: object
+      properties:
+        pendidik: { type: object }
+        sekolah: { type: object }
+        entri: { type: array, items: { $ref: "#/components/schemas/KinerjaLogbook" } }
+
+    KinerjaLogbookRekap:
+      type: object
+      properties:
+        pendidik: { type: object }
+        sekolah: { type: object }
+        hadir: { type: integer }
+        izin: { type: integer }
+        cuti: { type: integer }
+        sakit: { type: integer }
+        libur: { type: integer }
+        draf: { type: integer }
+        diajukan: { type: integer }
+        perlu_perbaikan: { type: integer }
+        terverifikasi: { type: integer }
+        rata_nilai: { type: [number, "null"], description: "Rata-rata nilai catatan terverifikasi, 1 desimal" }
+
     KinerjaStatus:
       type: string
       enum: [draf, menunggu_ttd, final]

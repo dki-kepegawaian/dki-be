@@ -134,9 +134,14 @@ func RegisterDependencies(injector *do.Injector) {
 	})
 
 	// Kinerja P3K Paruh Waktu
-	kinerjaSvc := kinerjaService.NewKinerjaService(kinerjaRepo.NewKinerjaRepository(db), dokumenSvc, notifikasiSvc, db)
+	kinerjaRepository := kinerjaRepo.NewKinerjaRepository(db)
+	kinerjaSvc := kinerjaService.NewKinerjaService(kinerjaRepository, dokumenSvc, notifikasiSvc, db)
 	do.Provide(injector, func(i *do.Injector) (kinerjaController.KinerjaController, error) {
 		return kinerjaController.NewKinerjaController(kinerjaSvc), nil
+	})
+	logbookSvc := kinerjaService.NewLogbookService(kinerjaRepo.NewLogbookRepository(db), kinerjaRepository, dokumenSvc, notifikasiSvc, db)
+	do.Provide(injector, func(i *do.Injector) (kinerjaController.LogbookController, error) {
+		return kinerjaController.NewLogbookController(logbookSvc), nil
 	})
 
 	// Analisis Jabatan

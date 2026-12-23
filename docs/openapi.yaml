@@ -485,6 +485,39 @@ paths:
                       data:
                         type: array
                         items: { $ref: "#/components/schemas/Sekolah" }
+    post:
+      tags: [Sekolah]
+      summary: Tambah sekolah
+      description: Hanya `staf_sudin` (selalu di Sudin-nya sendiri, `sudin_id` diabaikan) dan `admin` (`sudin_id` wajib).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [npsn, nama, jenjang]
+              properties:
+                sudin_id: { type: string, format: uuid }
+                npsn: { type: string, minLength: 8, maxLength: 8, example: "20101099" }
+                nama: { type: string, maxLength: 150, example: SMP Negeri 99 Jakarta }
+                jenjang: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
+                kepala_sekolah: { type: string, maxLength: 150 }
+                kecamatan: { type: string, maxLength: 100 }
+                alamat: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: Sekolah baru
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Sekolah" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /api/sekolah/{id}:
     get:
@@ -505,8 +538,8 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     put:
       tags: [Sekolah]
-      summary: Ubah kepala sekolah, kecamatan, dan alamat
-      description: Hanya `staf_sudin` (sekolah di wilayahnya) dan `admin`. NPSN, nama, dan jenjang tidak diubah di sini.
+      summary: Ubah data sekolah
+      description: Hanya `staf_sudin` (sekolah di wilayahnya) dan `admin`. `npsn` dan `jenjang` hanya bisa diganti `admin`; kosong berarti tidak diubah.
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody:
         required: true
@@ -514,7 +547,11 @@ paths:
           application/json:
             schema:
               type: object
+              required: [nama]
               properties:
+                nama: { type: string, maxLength: 150 }
+                npsn: { type: string, minLength: 8, maxLength: 8 }
+                jenjang: { type: string, enum: [SD, SMP, SMA, SMK, SLB] }
                 kepala_sekolah: { type: string, maxLength: 150, example: "Drs. Sutrisno Wibowo, M.Pd." }
                 kecamatan: { type: string, maxLength: 100 }
                 alamat: { type: string, maxLength: 500 }
@@ -532,6 +569,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /api/sekolah/{id}/profil:
     get:
@@ -562,6 +600,25 @@ paths:
                               operator: { type: array, items: { type: string }, example: ["Dedi Kurniawan"] }
                               petugas_sudin: { type: array, items: { type: string }, example: ["Bimo Rajendra"] }
         "404": { $ref: "#/components/responses/Error" }
+
+  /api/sudin:
+    get:
+      tags: [Sekolah]
+      summary: Daftar Sudin
+      description: Admin melihat semua Sudin, peran lain Sudin-nya sendiri.
+      responses:
+        "200":
+          description: Daftar Sudin
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Response"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Sudin" }
 
   /api/sudin/{id}/kontak:
     put:

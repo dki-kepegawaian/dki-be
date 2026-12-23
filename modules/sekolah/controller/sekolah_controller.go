@@ -16,7 +16,9 @@ type SekolahController interface {
 	Daftar(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Profil(ctx *gin.Context)
+	Tambah(ctx *gin.Context)
 	Ubah(ctx *gin.Context)
+	DaftarSudin(ctx *gin.Context)
 	UbahKontakSudin(ctx *gin.Context)
 }
 
@@ -59,6 +61,29 @@ func (c *sekolahController) Profil(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil profil sekolah", item))
+}
+
+func (c *sekolahController) Tambah(ctx *gin.Context) {
+	var req repository.TambahData
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		utils.RespondError(ctx, "data sekolah tidak valid", utils.ErrValidasi(err))
+		return
+	}
+	item, err := c.repo.Tambah(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal menambah sekolah", err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("berhasil menambah sekolah", item))
+}
+
+func (c *sekolahController) DaftarSudin(ctx *gin.Context) {
+	items, err := c.repo.ListSudin(ctx.Request.Context(), middlewares.Actor(ctx))
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengambil daftar Sudin", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil daftar Sudin", items))
 }
 
 func (c *sekolahController) Ubah(ctx *gin.Context) {

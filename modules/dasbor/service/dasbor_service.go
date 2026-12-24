@@ -32,6 +32,7 @@ type TugasItem struct {
 	Kategori   string    `json:"kategori"`
 	Tenggat    string    `json:"tenggat"`
 	SisaHari   int       `json:"sisa_hari"` // negatif = terlewat
+	Dibuat     time.Time `json:"dibuat"`
 	Tautan     string    `json:"tautan"`
 }
 
@@ -141,7 +142,7 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 		items = append(items, TugasItem{
 			Modul: kode, ModulLabel: label, ID: b.ID, Nomor: b.Nomor, Pegawai: nama, Sekolah: b.SekolahNama,
 			Status: b.Status, Tindakan: t.Tindakan, Kategori: t.Kategori, Tenggat: tg.Format("2006-01-02"),
-			SisaHari: int(tg.Sub(hariIni).Hours() / 24), Tautan: "/" + kode + "/" + b.ID.String(),
+			SisaHari: int(tg.Sub(hariIni).Hours() / 24), Dibuat: b.CreatedAt, Tautan: "/" + kode + "/" + b.ID.String(),
 		})
 	}
 

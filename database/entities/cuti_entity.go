@@ -26,11 +26,6 @@ const (
 	CutiJatahTahunan = 12 // hari kerja per tahun
 )
 
-// CutiStatusSelesai adalah status final yang tidak bisa diubah lagi.
-func CutiStatusSelesai(status string) bool {
-	return status == CutiStatusDisetujui || status == CutiStatusDitolak || status == CutiStatusDibatalkan
-}
-
 // CutiStatusGugur: pengajuan yang tidak memakai kuota dan tidak menghalangi rentang tanggalnya.
 var CutiStatusGugur = []string{CutiStatusDitolak, CutiStatusDibatalkan}
 

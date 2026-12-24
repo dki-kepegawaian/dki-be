@@ -40,14 +40,6 @@ func NewKenaikanPangkatController(s service.KenaikanPangkatService) KenaikanPang
 	return &kpController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 func (c *kpController) Persyaratan(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berkas persyaratan kenaikan pangkat", entities.KPBerkasWajib))
 }
@@ -72,7 +64,7 @@ func (c *kpController) MemenuhiSyarat(ctx *gin.Context) {
 
 func (c *kpController) UnggahBerkas(ctx *gin.Context) {
 	var req dto.UnggahBerkasRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.UnggahBerkas(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -85,7 +77,7 @@ func (c *kpController) UnggahBerkas(ctx *gin.Context) {
 
 func (c *kpController) Ajukan(ctx *gin.Context) {
 	var req dto.AjukanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Ajukan(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -137,7 +129,7 @@ func (c *kpController) Detail(ctx *gin.Context) {
 
 func (c *kpController) Perbaiki(ctx *gin.Context) {
 	var req dto.PerbaikiRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Perbaiki(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -150,7 +142,7 @@ func (c *kpController) Perbaiki(ctx *gin.Context) {
 
 func (c *kpController) Batalkan(ctx *gin.Context) {
 	var req dto.BatalkanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -163,7 +155,7 @@ func (c *kpController) Batalkan(ctx *gin.Context) {
 
 func (c *kpController) Verifikasi(ctx *gin.Context) {
 	var req dto.VerifikasiRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Verifikasi(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -176,7 +168,7 @@ func (c *kpController) Verifikasi(ctx *gin.Context) {
 
 func (c *kpController) KirimBKD(ctx *gin.Context) {
 	var req dto.KirimBKDRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.KirimBKD(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -189,7 +181,7 @@ func (c *kpController) KirimBKD(ctx *gin.Context) {
 
 func (c *kpController) TolakBKD(ctx *gin.Context) {
 	var req dto.TolakBKDRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.TolakBKD(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -207,7 +199,7 @@ func (c *kpController) UnggahSK(ctx *gin.Context) {
 		return
 	}
 	var req dto.SKRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.UnggahSK(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

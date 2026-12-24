@@ -72,19 +72,6 @@ func NewDapodikService(
 	return &dapodikService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
 }
 
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari storage kalau transaksi gagal.
-func (s *dapodikService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
-}
-
 func (s *dapodikService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, t *entities.DapodikTiket, ke, aksi, catatan string) error {
 	dari := t.Status
 	t.Status = ke
@@ -163,7 +150,7 @@ func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dt
 	}
 
 	var id uuid.UUID
-	err = s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err = s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		t := entities.DapodikTiket{
 			SekolahID: *actor.SekolahID, DiajukanOleh: actor.ID, Jenis: req.Jenis,
 			Isian: isian, Uraian: uraian, Status: entities.DapodikStatusBaru,
@@ -215,7 +202,7 @@ func (s *dapodikService) Lengkapi(ctx context.Context, actor entities.User, id s
 	if balasan == "" {
 		return dto.TiketResponse{}, utils.ErrBadRequest("balasan untuk admin wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		t, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -249,7 +236,7 @@ func (s *dapodikService) Batalkan(ctx context.Context, actor entities.User, id s
 	if alasan == "" {
 		return dto.TiketResponse{}, utils.ErrBadRequest("alasan pembatalan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		t, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -278,7 +265,7 @@ func (s *dapodikService) Tinjau(ctx context.Context, actor entities.User, id str
 	if catatan == "" {
 		return dto.TiketResponse{}, utils.ErrBadRequest("catatan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		t, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

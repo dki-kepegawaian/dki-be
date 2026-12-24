@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"strings"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	dokumenService "github.com/Caknoooo/go-gin-clean-starter/modules/dokumen/service"
@@ -48,19 +49,6 @@ func NewKinerjaService(
 	return &kinerjaService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
 }
 
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari storage kalau transaksi gagal.
-func (s *kinerjaService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
-}
-
 func (s *kinerjaService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, k *entities.KinerjaPenilaian, ke, aksi, catatan string) error {
 	dari := k.Status
 	k.Status = ke
@@ -77,7 +65,7 @@ func (s *kinerjaService) catatTransisi(ctx context.Context, tx *gorm.DB, actor e
 
 func (s *kinerjaService) Buat(ctx context.Context, actor entities.User, req dto.BuatRequest) (dto.PenilaianResponse, error) {
 	var id uuid.UUID
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidikForUpdate(ctx, tx, actor, req.PendidikID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -95,7 +83,7 @@ func (s *kinerjaService) Buat(ctx context.Context, actor entities.User, req dto.
 		if ada {
 			return utils.ErrConflict("pegawai sudah punya penilaian untuk periode ini")
 		}
-		nomor, err := helpers.NomorRegistrasi(tx, "P3K", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "P3K", helpers.HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -121,7 +109,7 @@ func (s *kinerjaService) Buat(ctx context.Context, actor entities.User, req dto.
 }
 
 func (s *kinerjaService) UbahNilai(ctx context.Context, actor entities.User, id string, req dto.UbahNilaiRequest) (dto.PenilaianResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -143,7 +131,7 @@ func (s *kinerjaService) UbahNilai(ctx context.Context, actor entities.User, id 
 }
 
 func (s *kinerjaService) BuatDokumen(ctx context.Context, actor entities.User, id string) (dto.PenilaianResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -188,7 +176,7 @@ func (s *kinerjaService) Finalkan(ctx context.Context, actor entities.User, id s
 	if !req.TTDJelas || !req.DataSesuai {
 		return dto.PenilaianResponse{}, utils.ErrBadRequest("pastikan tanda tangan dan stempel terlihat jelas serta data sama dengan dokumen sistem")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -236,7 +224,7 @@ func (s *kinerjaService) BukaKembali(ctx context.Context, actor entities.User, i
 	if alasan == "" {
 		return dto.PenilaianResponse{}, utils.ErrBadRequest("alasan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

@@ -105,7 +105,7 @@ func (r *dasborRepository) Baris(ctx context.Context, actor entities.User, m spe
 	err := r.dasar(ctx, actor, m, s).
 		Select(t + ".id, " + t + ".nomor, " + t + ".status, pendidik.nama AS pendidik_nama, sekolah.nama AS sekolah_nama, " +
 			t + ".created_at, " + t + ".updated_at, " + tenggat).
-		Order(t + ".updated_at DESC").Offset(s.Offset).Limit(s.Limit).Scan(&rows).Error
+		Order(t + ".updated_at DESC, " + t + ".id").Offset(s.Offset).Limit(s.Limit).Scan(&rows).Error
 	return rows, total, err
 }
 
@@ -127,7 +127,7 @@ func (r *dasborRepository) TrenBulanan(ctx context.Context, actor entities.User,
 	}
 	err := r.db.WithContext(ctx).Table(t).Scopes(akses.Scope(actor, t+".sekolah_id")).
 		Where(t+".created_at >= ?", dari).
-		Select("to_char(date_trunc('month', " + t + ".created_at), 'YYYY-MM') AS bulan, COUNT(*) AS jumlah").
+		Select("to_char(" + t + ".created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS bulan, COUNT(*) AS jumlah").
 		Group("bulan").Scan(&rows).Error
 	out := map[string]int64{}
 	for _, row := range rows {
@@ -145,7 +145,7 @@ func (r *dasborRepository) AnjabTugas(ctx context.Context, actor entities.User, 
 		Scopes(akses.Scope(actor, "anjab_sekolah.sekolah_id")).
 		Where("anjab_sekolah.status IN ?", status)
 	if hanyaPeriodeTerbuka {
-		q = q.Where("anjab_periode.dibuka_at IS NOT NULL AND anjab_periode.tanggal_tutup >= CURRENT_DATE")
+		q = q.Where("anjab_periode.dibuka_at IS NOT NULL AND anjab_periode.tanggal_tutup >= (now() AT TIME ZONE 'Asia/Jakarta')::date")
 	}
 	var rows []Baris
 	err := q.Select(`anjab_sekolah.id, 'Anjab ' || anjab_periode.tahun_ajaran AS nomor, anjab_sekolah.status,

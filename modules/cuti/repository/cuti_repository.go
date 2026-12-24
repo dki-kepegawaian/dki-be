@@ -120,7 +120,7 @@ func (r *cutiRepository) List(ctx context.Context, actor entities.User, f dto.Fi
 	}
 	var items []entities.Cuti
 	err := q.Preload("Pendidik").Preload("Sekolah").
-		Order("cuti.created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("cuti.created_at DESC, cuti.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

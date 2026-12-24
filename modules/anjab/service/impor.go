@@ -466,7 +466,7 @@ func (s *anjabService) upsertPendidik(ctx context.Context, tx *gorm.DB, guru []g
 			pd.TMTCPNS = g.tmtCPNS
 		}
 		if err := s.repo.SavePendidik(ctx, tx, &pd); err != nil {
-			if duplikat(err) {
+			if utils.Duplikat(err) {
 				return nil, utils.ErrConflict("NIP " + g.nip + " sudah terdaftar")
 			}
 			return nil, err

@@ -71,7 +71,7 @@ func (r *akunRepository) List(ctx context.Context, actor entities.User, f dto.Fi
 		return nil, 0, err
 	}
 	var items []entities.User
-	err := q.Preload("Sudin").Preload("Sekolah").Order("users.name ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+	err := q.Preload("Sudin").Preload("Sekolah").Order("users.name ASC, users.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

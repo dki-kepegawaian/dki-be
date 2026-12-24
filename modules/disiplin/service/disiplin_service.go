@@ -39,8 +39,6 @@ const (
 	maksKejadianPanjang = 500
 )
 
-var wib = time.FixedZone("WIB", 7*3600)
-
 type DisiplinService interface {
 	Lapor(ctx context.Context, actor entities.User, req dto.LaporRequest) (dto.DisiplinResponse, error)
 	Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.DisiplinResponse, error)
@@ -94,18 +92,13 @@ func generatePin() (string, string, error) {
 	return pin, string(hash), nil
 }
 
-func hariIni() time.Time {
-	n := time.Now().In(wib)
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
-}
-
 // tambahHariKerja menghitung tanggal n hari kerja setelah t.
 func tambahHariKerja(t time.Time, n int) *time.Time {
 	d := helpers.TambahHariKerja(t, n)
 	return &d
 }
 
-func tenggat(n int) *time.Time { return tambahHariKerja(hariIni(), n) }
+func tenggat(n int) *time.Time { return tambahHariKerja(helpers.HariIni(), n) }
 
 func parseTgl(s string) *time.Time {
 	if s == "" {
@@ -113,19 +106,6 @@ func parseTgl(s string) *time.Time {
 	}
 	t, _ := time.Parse(dto.TglFormat, s) // format sudah divalidasi binding
 	return &t
-}
-
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// dihapus dari storage kalau transaksi gagal.
-func (s *disiplinService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
 }
 
 // lampirkan menyimpan berkas dan menautkannya ke kasus. Semua berkas kasus disiplin
@@ -187,7 +167,7 @@ func parseKronologi(raw string) ([]entities.DisiplinKronologi, error) {
 	if len(rows) == 0 || len(rows) > maksBarisKronologi {
 		return nil, utils.ErrBadRequest(fmt.Sprintf("kronologi wajib berisi 1 sampai %d baris", maksBarisKronologi))
 	}
-	besok := hariIni().AddDate(0, 0, 1)
+	besok := helpers.HariIni().AddDate(0, 0, 1)
 	for i := range rows {
 		t, err := time.Parse(dto.TglFormat, rows[i].Tanggal)
 		if err != nil {
@@ -223,7 +203,7 @@ func (s *disiplinService) Lapor(ctx context.Context, actor entities.User, req dt
 	}
 
 	var id uuid.UUID
-	err = s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err = s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -234,7 +214,7 @@ func (s *disiplinService) Lapor(ctx context.Context, actor entities.User, req dt
 		if p.StatusKepegawaian == entities.StatusKepegawaianKKI {
 			return utils.ErrBadRequest("Sikap Disiplin hanya untuk ASN (PNS dan PPPK)")
 		}
-		nomor, err := helpers.NomorRegistrasi(tx, "DSP", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "DSP", helpers.HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -295,11 +275,11 @@ func (s *disiplinService) Verifikasi(ctx context.Context, actor entities.User, i
 		}
 	}
 	batas := parseTgl(req.BatasKelengkapan)
-	if batas != nil && batas.Before(hariIni()) {
+	if batas != nil && batas.Before(helpers.HariIni()) {
 		return dto.DisiplinResponse{}, utils.ErrBadRequest("batas waktu kelengkapan tidak boleh di masa lalu")
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusRegistrasi, "verifikasi awal hanya untuk kasus berstatus registrasi")
 		if err != nil {
 			return err
@@ -343,7 +323,7 @@ func (s *disiplinService) Lengkapi(ctx context.Context, actor entities.User, id 
 	if tanggapan == "" {
 		return dto.DisiplinResponse{}, utils.ErrBadRequest("tanggapan untuk Sudin wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusPerluKelengkapan, "hanya kasus berstatus perlu kelengkapan yang bisa dilengkapi")
 		if err != nil {
 			return err
@@ -369,8 +349,8 @@ func (s *disiplinService) Lengkapi(ctx context.Context, actor entities.User, id 
 }
 
 func (s *disiplinService) Pemeriksaan(ctx context.Context, actor entities.User, id string, req dto.PemeriksaanRequest) (dto.DisiplinResponse, error) {
-	waktu, _ := time.ParseInLocation("2006-01-02T15:04", req.WaktuPemeriksaan, wib)
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	waktu, _ := time.ParseInLocation("2006-01-02T15:04", req.WaktuPemeriksaan, helpers.WIB)
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusPemeriksaan, "hasil pemeriksaan hanya bisa dicatat saat kasus berstatus pemeriksaan")
 		if err != nil {
 			return err
@@ -412,7 +392,7 @@ func (s *disiplinService) Rekomendasi(ctx context.Context, actor entities.User, 
 	if err := cekHukuman(req.Tingkat, req.JenisHukuman); err != nil {
 		return dto.DisiplinResponse{}, err
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusPemeriksaan, "rekomendasi hanya bisa diajukan saat kasus berstatus pemeriksaan")
 		if err != nil {
 			return err
@@ -471,7 +451,7 @@ func (s *disiplinService) Putuskan(ctx context.Context, actor entities.User, id 
 		}
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusMenungguKeputusan, "keputusan hanya bisa ditetapkan untuk kasus yang menunggu keputusan")
 		if err != nil {
 			return err
@@ -512,12 +492,12 @@ func (s *disiplinService) Putuskan(ctx context.Context, actor entities.User, id 
 
 func (s *disiplinService) CatatKeputusan(ctx context.Context, actor entities.User, id string, req dto.CatatKeputusanRequest) (dto.DisiplinResponse, error) {
 	tanggal := parseTgl(req.TanggalKeputusan)
-	if tanggal.After(hariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.DisiplinResponse{}, utils.ErrBadRequest("tanggal keputusan tidak boleh di masa depan")
 	}
 	mulai := parseTgl(req.MasaMulai)
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusSanksiDitetapkan, "keputusan final hanya bisa dicatat setelah sanksi ditetapkan pimpinan")
 		if err != nil {
 			return err
@@ -553,10 +533,10 @@ func (s *disiplinService) CatatKeputusan(ctx context.Context, actor entities.Use
 
 func (s *disiplinService) TindakLanjut(ctx context.Context, actor entities.User, id string, req dto.TindakLanjutRequest) (dto.DisiplinResponse, error) {
 	diterima := parseTgl(req.TanggalDiterimaPegawai)
-	if diterima != nil && diterima.After(hariIni()) {
+	if diterima != nil && diterima.After(helpers.HariIni()) {
 		return dto.DisiplinResponse{}, utils.ErrBadRequest("tanggal diterima pegawai tidak boleh di masa depan")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusTindakLanjut, "tindak lanjut hanya bisa dicatat saat kasus berstatus tindak lanjut")
 		if err != nil {
 			return err
@@ -604,7 +584,7 @@ func (s *disiplinService) LaporanPelaksanaan(ctx context.Context, actor entities
 	if catatan == "" {
 		return dto.DisiplinResponse{}, utils.ErrBadRequest("catatan untuk Sudin wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusTindakLanjut, "laporan pelaksanaan hanya bisa dikirim setelah keputusan dicatat Sudin")
 		if err != nil {
 			return err
@@ -631,7 +611,7 @@ func (s *disiplinService) LaporanPelaksanaan(ctx context.Context, actor entities
 }
 
 func (s *disiplinService) Tutup(ctx context.Context, actor entities.User, id string, req dto.TutupRequest) (dto.DisiplinResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		d, err := s.ambil(ctx, tx, actor, id, entities.DisiplinStatusTindakLanjut, "hanya kasus berstatus tindak lanjut yang bisa ditutup")
 		if err != nil {
 			return err
@@ -720,7 +700,7 @@ func (s *disiplinService) Daftar(ctx context.Context, actor entities.User, f dto
 // rentangTenggat: dekat = hari ini sampai 5 hari kerja lagi, lewat = sebelum hari ini,
 // lewat_5 = sudah lewat lebih dari 5 hari kerja.
 func rentangTenggat(kode string) (dari, sampai *time.Time, ok bool) {
-	kini := hariIni()
+	kini := helpers.HariIni()
 	switch kode {
 	case "dekat":
 		return &kini, tenggat(5), true
@@ -824,7 +804,7 @@ func (s *disiplinService) ResetPin(ctx context.Context, actor entities.User, id 
 		return dto.ResetPinResponse{}, err
 	}
 	var out dto.ResetPinResponse
-	err = s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err = s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		d, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

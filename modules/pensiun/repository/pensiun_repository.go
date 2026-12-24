@@ -112,7 +112,7 @@ func (r *pensiunRepository) List(ctx context.Context, actor entities.User, f dto
 	}
 	var items []entities.Pensiun
 	err := q.Preload("Pendidik").Preload("Sekolah").Preload("Berkas").
-		Order("pensiun.created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("pensiun.created_at DESC, pensiun.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

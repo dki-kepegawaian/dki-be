@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"log"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/dto"
@@ -43,6 +45,9 @@ func NewAuthService(
 	}
 }
 
+// hashPalsu dibandingkan saat akun tidak ada, supaya lama jawaban tidak membedakannya dari password salah.
+var hashPalsu, _ = helpers.HashPassword("akun-tidak-ada")
+
 var errKredensial = &utils.HTTPError{Status: 401, Message: "nama pengguna/email atau password salah"}
 
 func (s *authService) Login(ctx context.Context, req dto.LoginRequest, perangkat string) (dto.TokenResponse, error) {
@@ -58,6 +63,7 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest, perangkat
 	}
 	if err != nil {
 		// Pesan sama dengan password salah supaya keberadaan email tidak terungkap.
+		_, _ = helpers.CheckPassword(hashPalsu, []byte(req.Password))
 		return dto.TokenResponse{}, errKredensial
 	}
 	if ok, _ := helpers.CheckPassword(user.Password, []byte(req.Password)); !ok {
@@ -69,6 +75,10 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest, perangkat
 	// Riwayat masuk (layar U1) memakai log aktivitas.
 	if err := aktivitas.Catat(s.db.WithContext(ctx), user.ID, "auth.masuk", "user", user.ID, perangkat); err != nil {
 		return dto.TokenResponse{}, err
+	}
+	// Token kedaluwarsa tidak pernah dipakai lagi; dibersihkan di sini supaya tabelnya tidak terus tumbuh.
+	if err := s.refreshTokenRepository.DeleteExpired(ctx, s.db); err != nil {
+		log.Printf("gagal membersihkan refresh token kedaluwarsa: %v", err)
 	}
 	return s.issue(ctx, user)
 }

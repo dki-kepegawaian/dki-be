@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"strings"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	dokumenService "github.com/Caknoooo/go-gin-clean-starter/modules/dokumen/service"
@@ -22,17 +23,6 @@ import (
 )
 
 const tglFormat = "2006-01-02"
-
-var wib = time.FixedZone("WIB", 7*3600)
-
-// tanggalWIB adalah tanggal kalender WIB dari t, sebagai tengah malam UTC supaya sebanding
-// dengan tanggal hasil time.Parse.
-func tanggalWIB(t time.Time) time.Time {
-	t = t.In(wib)
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-}
-
-func hariIni() time.Time { return tanggalWIB(time.Now()) }
 
 type PensiunService interface {
 	UnggahBerkas(ctx context.Context, actor entities.User, req dto.UnggahBerkasRequest) (*persyaratan.DokumenRingkas, error)
@@ -62,19 +52,6 @@ func NewPensiunService(
 	db *gorm.DB,
 ) PensiunService {
 	return &pensiunService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
-}
-
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari storage kalau transaksi gagal.
-func (s *pensiunService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
 }
 
 func (s *pensiunService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, p *entities.Pensiun, ke, aksi, catatan string) error {
@@ -173,7 +150,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 	}
 
 	var id uuid.UUID
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID, true)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -206,7 +183,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 			if tmt.Day() != 1 {
 				return utils.ErrBadRequest("TMT pensiun harus tanggal 1")
 			}
-			if !tmt.After(hariIni()) {
+			if !tmt.After(helpers.HariIni()) {
 				return utils.ErrBadRequest("TMT pensiun harus di masa depan")
 			}
 		}
@@ -216,7 +193,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 			return err
 		}
 
-		nomor, err := helpers.NomorRegistrasi(tx, "PEN", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "PEN", helpers.HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -254,7 +231,7 @@ func (s *pensiunService) Ajukan(ctx context.Context, actor entities.User, req dt
 }
 
 func (s *pensiunService) Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.PensiunResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -296,7 +273,7 @@ func (s *pensiunService) Batalkan(ctx context.Context, actor entities.User, id s
 	if alasan == "" {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("alasan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -321,7 +298,7 @@ func (s *pensiunService) Batalkan(ctx context.Context, actor entities.User, id s
 }
 
 func (s *pensiunService) Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.PensiunResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -365,10 +342,10 @@ func (s *pensiunService) Verifikasi(ctx context.Context, actor entities.User, id
 
 func (s *pensiunService) KirimBKD(ctx context.Context, actor entities.User, id string, req dto.KirimBKDRequest) (dto.PensiunResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalKirim)
-	if tanggal.After(hariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("tanggal kirim tidak boleh di masa depan")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -408,10 +385,10 @@ func (s *pensiunService) KirimBKD(ctx context.Context, actor entities.User, id s
 
 func (s *pensiunService) UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.PensiunResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalSK)
-	if tanggal.After(hariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.PensiunResponse{}, utils.ErrBadRequest("tanggal SK tidak boleh di masa depan")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		p, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"strings"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	dokumenService "github.com/Caknoooo/go-gin-clean-starter/modules/dokumen/service"
@@ -28,17 +29,6 @@ const tglFormat = "2006-01-02"
 var daftarBerkas = entities.KPBerkasWajib
 
 var errAdminSK = utils.ErrForbidden("peran Anda tidak diizinkan untuk aksi ini")
-
-var wib = time.FixedZone("WIB", 7*3600)
-
-// tanggalWIB adalah tanggal kalender WIB dari t, sebagai tengah malam UTC supaya sebanding
-// dengan tanggal hasil time.Parse.
-func tanggalWIB(t time.Time) time.Time {
-	t = t.In(wib)
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-}
-
-func hariIni() time.Time { return tanggalWIB(time.Now()) }
 
 type KenaikanPangkatService interface {
 	UnggahBerkas(ctx context.Context, actor entities.User, req dto.UnggahBerkasRequest) (*persyaratan.DokumenRingkas, error)
@@ -72,19 +62,6 @@ func NewKenaikanPangkatService(
 	db *gorm.DB,
 ) KenaikanPangkatService {
 	return &kpService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
-}
-
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari storage kalau transaksi gagal.
-func (s *kpService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
 }
 
 func (s *kpService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, k *entities.KenaikanPangkat, ke, aksi, catatan string) error {
@@ -193,7 +170,7 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 	if err != nil {
 		return dto.PerkiraanResponse{}, err
 	}
-	periode := periodeBerikut(hariIni())
+	periode := periodeBerikut(helpers.HariIni())
 	lama, golBaru, pangkatBaru, kendala := usulan(p, periode)
 	if kendala == nil {
 		kendala = []string{}
@@ -217,7 +194,7 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 }
 
 func (s *kpService) MemenuhiSyarat(ctx context.Context, actor entities.User) ([]dto.MemenuhiSyaratResponse, error) {
-	periode := periodeBerikut(hariIni())
+	periode := periodeBerikut(helpers.HariIni())
 	rows, err := s.repo.CalonKP(ctx, actor, periode.AddDate(-tahunDiGolongan, 0, 0))
 	if err != nil {
 		return nil, err
@@ -243,7 +220,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 	}
 
 	var id uuid.UUID
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID, true)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -258,7 +235,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 		if nomorLama != "" {
 			return utils.ErrConflict("pendidik masih punya pengajuan kenaikan pangkat " + nomorLama)
 		}
-		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(hariIni()))
+		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(helpers.HariIni()))
 		if len(kendala) > 0 {
 			return utils.ErrBadRequest(kendala[0])
 		}
@@ -268,13 +245,13 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 			return err
 		}
 
-		nomor, err := helpers.NomorRegistrasi(tx, "KP", time.Now().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "KP", helpers.HariIni().Year())
 		if err != nil {
 			return err
 		}
 		k := entities.KenaikanPangkat{
 			Nomor: nomor, PendidikID: p.ID, SekolahID: p.SekolahID, DiajukanOleh: actor.ID,
-			Periode:     periodeBerikut(hariIni()),
+			Periode:     periodeBerikut(helpers.HariIni()),
 			PangkatLama: lama, GolonganLama: p.Golongan, PangkatBaru: pangkatBaru, GolonganBaru: golBaru,
 			Status: entities.KPStatusDiajukan,
 		}
@@ -308,7 +285,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 }
 
 func (s *kpService) Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.KenaikanPangkatResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -349,7 +326,7 @@ func (s *kpService) Batalkan(ctx context.Context, actor entities.User, id string
 	if alasan == "" {
 		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("alasan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -374,7 +351,7 @@ func (s *kpService) Batalkan(ctx context.Context, actor entities.User, id string
 }
 
 func (s *kpService) Verifikasi(ctx context.Context, actor entities.User, id string, req dto.VerifikasiRequest) (dto.KenaikanPangkatResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -419,13 +396,13 @@ func (s *kpService) Verifikasi(ctx context.Context, actor entities.User, id stri
 // Semua usulan harus terverifikasi; jika satu gagal, tidak ada yang tersimpan.
 func (s *kpService) KirimBKD(ctx context.Context, actor entities.User, req dto.KirimBKDRequest) (dto.KirimBKDResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalKirim)
-	if tanggal.After(hariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.KirimBKDResponse{}, utils.ErrBadRequest("tanggal kirim tidak boleh di masa depan")
 	}
 	nomorSurat := strings.TrimSpace(req.NomorSuratPengantar)
 
 	var diusulkan []string
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		// Bukti disimpan sekali per sekolah supaya hak unduhnya mengikuti scope sekolah.
 		bukti := map[uuid.UUID]uuid.UUID{}
 		seen := map[string]bool{}
@@ -490,7 +467,7 @@ func (s *kpService) TolakBKD(ctx context.Context, actor entities.User, id string
 	if alasan == "" {
 		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("alasan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -533,12 +510,12 @@ func (s *kpService) BolehCatatSK(ctx context.Context, actor entities.User, id st
 // UnggahSK mencatat SK dari BKD, memperbarui pangkat/golongan di data induk, dan menutup pengajuan (K5).
 func (s *kpService) UnggahSK(ctx context.Context, actor entities.User, id string, req dto.SKRequest) (dto.KenaikanPangkatResponse, error) {
 	tanggal, _ := time.Parse(tglFormat, req.TanggalSK)
-	if tanggal.After(hariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.KenaikanPangkatResponse{}, utils.ErrBadRequest("tanggal SK tidak boleh di masa depan")
 	}
 	tmt, _ := time.Parse(tglFormat, req.TMTPangkat)
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		k, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

@@ -138,7 +138,7 @@ func (r *disiplinRepository) List(ctx context.Context, actor entities.User, f dt
 		q = q.Scopes(tenggatAntara(f.TenggatDari, f.TenggatSampai))
 	}
 	if f.Tahun > 0 {
-		q = q.Where("EXTRACT(YEAR FROM disiplin.created_at) = ?", f.Tahun)
+		q = q.Where("EXTRACT(YEAR FROM disiplin.created_at AT TIME ZONE 'Asia/Jakarta') = ?", f.Tahun)
 	}
 	if f.Search != "" && f.HanyaNomor {
 		q = q.Where("disiplin.nomor ILIKE ?", "%"+f.Search+"%")
@@ -153,7 +153,7 @@ func (r *disiplinRepository) List(ctx context.Context, actor entities.User, f dt
 	}
 	var items []entities.Disiplin
 	err := q.Preload("Pendidik").Preload("Sekolah").Preload("Berkas").
-		Order("disiplin.created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("disiplin.created_at DESC, disiplin.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

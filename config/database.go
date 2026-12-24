@@ -3,10 +3,10 @@ package config
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -39,58 +39,14 @@ func SetUpDatabaseConnection() *gorm.DB {
 
 	RunExtension(db)
 
-	return db
-}
-
-func SetUpTestDatabaseConnection() *gorm.DB {
-	dbUser := getEnvOrDefault("DB_USER", "postgres")
-	dbPass := getEnvOrDefault("DB_PASS", "password")
-	dbHost := getEnvOrDefault("DB_HOST", "localhost")
-	dbName := getEnvOrDefault("DB_NAME", "test_db")
-	dbPort := getEnvOrDefault("DB_PORT", "5432")
-
-	dsn := fmt.Sprintf("host=%v user=%v password=%v dbname=%v port=%v", dbHost, dbUser, dbPass, dbName, dbPort)
-
-	db, err := gorm.Open(postgres.New(postgres.Config{
-		DSN:                  dsn,
-		PreferSimpleProtocol: true,
-	}), &gorm.Config{})
+	sqlDB, err := db.DB()
 	if err != nil {
 		panic(err)
 	}
-
-	RunExtension(db)
+	// PostgreSQL menerima 100 koneksi. Saat deploy dua instance hidup bersamaan, jadi 40 per instance.
+	sqlDB.SetMaxOpenConns(40)
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 
 	return db
-}
-
-func SetUpInMemoryDatabase() *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		panic(err)
-	}
-	return db
-}
-
-func SetUpTestSQLiteDatabase() *gorm.DB {
-	db, err := gorm.Open(sqlite.Open("test.db"), &gorm.Config{})
-	if err != nil {
-		panic(err)
-	}
-	return db
-}
-
-func getEnvOrDefault(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
-}
-
-func CloseDatabaseConnection(db *gorm.DB) {
-	dbSQL, err := db.DB()
-	if err != nil {
-		panic(err)
-	}
-	dbSQL.Close()
 }

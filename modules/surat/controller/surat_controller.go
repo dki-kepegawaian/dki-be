@@ -37,14 +37,6 @@ func NewSuratController(s service.SuratService) SuratController {
 	return &suratController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 func (c *suratController) Jenis(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil jenis surat", c.service.Jenis()))
 }
@@ -103,7 +95,7 @@ func (c *suratController) Word(ctx *gin.Context) {
 
 func (c *suratController) Buat(ctx *gin.Context) {
 	var req dto.BuatRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Buat(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -116,7 +108,7 @@ func (c *suratController) Buat(ctx *gin.Context) {
 
 func (c *suratController) Ubah(ctx *gin.Context) {
 	var req dto.UbahRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Ubah(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -138,7 +130,7 @@ func (c *suratController) BuatDokumen(ctx *gin.Context) {
 
 func (c *suratController) TetapkanFinal(ctx *gin.Context) {
 	var req dto.FinalRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.TetapkanFinal(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -151,7 +143,7 @@ func (c *suratController) TetapkanFinal(ctx *gin.Context) {
 
 func (c *suratController) Batalkan(ctx *gin.Context) {
 	var req dto.BatalRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

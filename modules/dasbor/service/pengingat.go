@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"gorm.io/gorm"
 )
 
@@ -15,8 +16,6 @@ const (
 	selangPengingat = 7 * 24 * time.Hour
 	jamPengingat    = 8 // 08.00 WIB
 )
-
-var wib = time.FixedZone("WIB", 7*3600)
 
 // KirimPengingatTenggat mengirim notifikasi "tenggat terlewat" ke setiap akun aktif untuk
 // tugas di daftar Tugas Saya yang sudah lewat tenggat. Aman dijalankan berulang dan dari
@@ -60,8 +59,8 @@ func (s *dasborService) KirimPengingatTenggat(ctx context.Context) (int, error) 
 // JalankanPengingat memanggil KirimPengingatTenggat setiap hari pukul 08.00 WIB sampai ctx selesai.
 func (s *dasborService) JalankanPengingat(ctx context.Context) {
 	for {
-		now := s.now().In(wib)
-		next := time.Date(now.Year(), now.Month(), now.Day(), jamPengingat, 0, 0, 0, wib)
+		now := s.now()
+		next := time.Date(now.Year(), now.Month(), now.Day(), jamPengingat, 0, 0, 0, helpers.WIB)
 		if !next.After(now) {
 			next = next.AddDate(0, 0, 1)
 		}

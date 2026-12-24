@@ -30,6 +30,9 @@ var tipeDiizinkan = map[string]string{
 }
 
 type DokumenService interface {
+	// Transaksi menjalankan fn dalam satu transaksi database. Berkas yang dicatat lewat
+	// simpan dihapus lagi dari object storage kalau transaksinya gagal.
+	Transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error
 	// Simpan mengunggah berkas ke object storage lalu mencatat metadatanya lewat tx.
 	// Jika transaksi pemanggil gagal, panggil Hapus untuk membersihkan objeknya.
 	Simpan(ctx context.Context, tx *gorm.DB, fh *multipart.FileHeader, sekolahID *uuid.UUID, userID uuid.UUID) (entities.Dokumen, error)
@@ -50,6 +53,17 @@ type dokumenService struct {
 
 func NewDokumenService(repo repository.DokumenRepository, db *gorm.DB, st storage.Storage) DokumenService {
 	return &dokumenService{repo: repo, db: db, storage: st}
+}
+
+func (s *dokumenService) Transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
+	var tersimpan []entities.Dokumen
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
+	})
+	if err != nil {
+		s.Hapus(tersimpan...)
+	}
+	return err
 }
 
 func (s *dokumenService) Simpan(ctx context.Context, tx *gorm.DB, fh *multipart.FileHeader, sekolahID *uuid.UUID, userID uuid.UUID) (entities.Dokumen, error) {

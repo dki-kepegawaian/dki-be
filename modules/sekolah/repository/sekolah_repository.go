@@ -98,7 +98,7 @@ func (r *sekolahRepository) List(ctx context.Context, actor entities.User, f Fil
 		return nil, 0, err
 	}
 	var items []entities.Sekolah
-	err := q.Preload("Sudin").Order("nama ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+	err := q.Preload("Sudin").Order("nama ASC, id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

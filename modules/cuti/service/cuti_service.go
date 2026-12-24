@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"mime/multipart"
 	"strings"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/cuti/dto"
@@ -31,17 +32,6 @@ var labelJenis = map[string]string{
 	entities.CutiJenisAlasanPenting:          "Cuti alasan penting",
 	entities.CutiJenisDiLuarTanggunganNegara: "Cuti di luar tanggungan negara",
 }
-
-var wib = time.FixedZone("WIB", 7*3600)
-
-// tanggalWIB mengembalikan tanggal t menurut WIB pada pukul 00.00 UTC, sebanding dengan
-// tanggal isian hasil time.Parse.
-func tanggalWIB(t time.Time) time.Time {
-	n := t.In(wib)
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
-}
-
-func HariIni() time.Time { return tanggalWIB(time.Now()) }
 
 type CutiService interface {
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.CutiResponse, error)
@@ -73,19 +63,6 @@ func NewCutiService(
 	db *gorm.DB,
 ) CutiService {
 	return &cutiService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
-}
-
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari disk kalau transaksi gagal.
-func (s *cutiService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
 }
 
 func (s *cutiService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, c *entities.Cuti, ke, aksi, catatan string) error {
@@ -120,7 +97,7 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 	}
 
 	var id uuid.UUID
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID, true)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -155,7 +132,7 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 		}
 		simpan(&doc)
 
-		nomor, err := helpers.NomorRegistrasi(tx, "CUT", HariIni().Year())
+		nomor, err := helpers.NomorRegistrasi(tx, "CUT", helpers.HariIni().Year())
 		if err != nil {
 			return err
 		}
@@ -210,7 +187,7 @@ func (s *cutiService) simpanSuratDokter(ctx context.Context, tx *gorm.DB, c *ent
 }
 
 func (s *cutiService) Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.CutiResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -260,7 +237,7 @@ func (s *cutiService) Periksa(ctx context.Context, actor entities.User, id strin
 		return dto.CutiResponse{}, utils.ErrBadRequest("catatan untuk sekolah wajib diisi jika berkas tidak lengkap atau tidak terbaca")
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -305,7 +282,7 @@ func (s *cutiService) Kembalikan(ctx context.Context, actor entities.User, id st
 	if catatan == "" {
 		return dto.CutiResponse{}, utils.ErrBadRequest("catatan untuk sekolah wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -340,7 +317,7 @@ func (s *cutiService) Batalkan(ctx context.Context, actor entities.User, id stri
 	if alasan == "" {
 		return dto.CutiResponse{}, utils.ErrBadRequest("alasan pembatalan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -369,7 +346,7 @@ func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User,
 		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("pengajuan tidak dapat ditandai diterima tanpa nota dinas kecamatan")
 	}
 	tanggal, _ := time.Parse(tglFormat, req.TanggalDiterima)
-	if tanggal.After(HariIni()) {
+	if tanggal.After(helpers.HariIni()) {
 		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("tanggal diterima tidak boleh di masa depan")
 	}
 
@@ -379,7 +356,7 @@ func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User,
 	}
 
 	var diterima []string
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		if penerima != actor.ID {
 			if actor.SudinID == nil {
 				return utils.ErrBadRequest("penerima tidak valid")
@@ -451,7 +428,7 @@ func (s *cutiService) Putuskan(ctx context.Context, actor entities.User, id stri
 		return dto.CutiResponse{}, err
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		c, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

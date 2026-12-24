@@ -39,17 +39,9 @@ func NewCutiController(s service.CutiService) CutiController {
 	return &cutiController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 func (c *cutiController) Ajukan(ctx *gin.Context) {
 	var req dto.AjukanRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Ajukan(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -92,7 +84,7 @@ func (c *cutiController) Ringkasan(ctx *gin.Context) {
 }
 
 func (c *cutiController) SisaTahunan(ctx *gin.Context) {
-	tahun := service.HariIni().Year()
+	tahun := helpers.HariIni().Year()
 	if t := ctx.Query("tahun"); t != "" {
 		v, err := strconv.Atoi(t)
 		if err != nil || v < 2000 || v > 2100 {
@@ -124,7 +116,7 @@ func (c *cutiController) Detail(ctx *gin.Context) {
 
 func (c *cutiController) Perbaiki(ctx *gin.Context) {
 	var req dto.PerbaikiRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Perbaiki(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -137,7 +129,7 @@ func (c *cutiController) Perbaiki(ctx *gin.Context) {
 
 func (c *cutiController) Periksa(ctx *gin.Context) {
 	var req dto.PeriksaRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Periksa(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -150,7 +142,7 @@ func (c *cutiController) Periksa(ctx *gin.Context) {
 
 func (c *cutiController) TerimaSuratFisik(ctx *gin.Context) {
 	var req dto.TerimaSuratFisikRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.TerimaSuratFisik(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -163,7 +155,7 @@ func (c *cutiController) TerimaSuratFisik(ctx *gin.Context) {
 
 func (c *cutiController) Kembalikan(ctx *gin.Context) {
 	var req dto.KembalikanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Kembalikan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -176,7 +168,7 @@ func (c *cutiController) Kembalikan(ctx *gin.Context) {
 
 func (c *cutiController) Batalkan(ctx *gin.Context) {
 	var req dto.BatalkanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Batalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -189,7 +181,7 @@ func (c *cutiController) Batalkan(ctx *gin.Context) {
 
 func (c *cutiController) Putuskan(ctx *gin.Context) {
 	var req dto.KeputusanRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Putuskan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

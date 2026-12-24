@@ -35,7 +35,6 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/script"
 	"github.com/samber/do"
 
-	"github.com/common-nighthawk/go-figure"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -50,8 +49,6 @@ func args(injector *do.Injector) bool {
 }
 
 func run(server *gin.Engine) {
-	server.Static("/assets", "./assets")
-
 	port := os.Getenv("GOLANG_PORT")
 	if port == "" {
 		port = "8888"
@@ -63,9 +60,6 @@ func run(server *gin.Engine) {
 	} else {
 		serve = ":" + port
 	}
-
-	myFigure := figure.NewColorFigure("Caknoo", "", "green", true)
-	myFigure.Print()
 
 	srv := &http.Server{
 		Addr:              serve,

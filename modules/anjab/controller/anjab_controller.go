@@ -50,14 +50,6 @@ func NewAnjabController(s service.AnjabService) AnjabController {
 	return &anjabController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 func ok(ctx *gin.Context, status int, pesan string, data any) {
 	ctx.JSON(status, utils.BuildResponseSuccess(pesan, data))
 }
@@ -83,7 +75,7 @@ func (c *anjabController) DaftarPeriode(ctx *gin.Context) {
 
 func (c *anjabController) BuatPeriode(ctx *gin.Context) {
 	var req dto.PeriodeRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.BuatPeriode(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -105,7 +97,7 @@ func (c *anjabController) DetailPeriode(ctx *gin.Context) {
 
 func (c *anjabController) UbahPeriode(ctx *gin.Context) {
 	var req dto.PeriodeRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.UbahPeriode(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -127,7 +119,7 @@ func (c *anjabController) BukaPembaruan(ctx *gin.Context) {
 
 func (c *anjabController) PerpanjangTenggat(ctx *gin.Context) {
 	var req dto.TenggatRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.PerpanjangTenggat(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -158,7 +150,7 @@ func (c *anjabController) Templat(ctx *gin.Context) {
 
 func (c *anjabController) Impor(ctx *gin.Context) {
 	var req dto.ImporRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Impor(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -234,7 +226,7 @@ func (c *anjabController) Detail(ctx *gin.Context) {
 
 func (c *anjabController) UbahRombel(ctx *gin.Context) {
 	var req dto.RombelRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.UbahRombel(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -247,7 +239,7 @@ func (c *anjabController) UbahRombel(ctx *gin.Context) {
 
 func (c *anjabController) UbahKelompok(ctx *gin.Context) {
 	var req dto.KelompokRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.UbahKelompok(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -260,7 +252,7 @@ func (c *anjabController) UbahKelompok(ctx *gin.Context) {
 
 func (c *anjabController) TambahGuru(ctx *gin.Context) {
 	var req dto.GuruTambahRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.TambahGuru(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -273,7 +265,7 @@ func (c *anjabController) TambahGuru(ctx *gin.Context) {
 
 func (c *anjabController) UbahGuru(ctx *gin.Context) {
 	var req dto.GuruUbahRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.UbahGuru(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), ctx.Param("guruId"), req)
@@ -304,7 +296,7 @@ func (c *anjabController) Kirim(ctx *gin.Context) {
 
 func (c *anjabController) Tinjau(ctx *gin.Context) {
 	var req dto.TinjauRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Tinjau(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

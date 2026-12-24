@@ -33,11 +33,6 @@ func PimpinanSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]u
 	return ids(ctx, tx, "role = ? AND sudin_id = (SELECT sudin_id FROM sekolah WHERE id = ?)", constants.ENUM_ROLE_PIMPINAN, sekolahID)
 }
 
-// StafSudin: semua staf Sudin aktif di satu Sudin.
-func StafSudin(ctx context.Context, tx *gorm.DB, sudinID uuid.UUID) ([]uuid.UUID, error) {
-	return ids(ctx, tx, "role = ? AND sudin_id = ?", constants.ENUM_ROLE_STAF_SUDIN, sudinID)
-}
-
 // StafSudinValid: true bila userID adalah staf Sudin aktif di sudinID.
 func StafSudinValid(ctx context.Context, tx *gorm.DB, userID, sudinID uuid.UUID) (bool, error) {
 	got, err := ids(ctx, tx, "id = ? AND role = ? AND sudin_id = ?", userID, constants.ENUM_ROLE_STAF_SUDIN, sudinID)

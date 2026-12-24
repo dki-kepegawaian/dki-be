@@ -43,19 +43,11 @@ func NewDisiplinController(s service.DisiplinService) DisiplinController {
 	return &disiplinController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 // aksi menjalankan satu langkah alur pada kasus :id dan menulis responsnya.
 func aksi[T any](ctx *gin.Context, b binding.Binding, gagal, sukses string,
 	fn func(ctx *gin.Context, id string, req T) (dto.DisiplinResponse, error)) {
 	var req T
-	if !bind(ctx, &req, b) {
+	if !utils.Bind(ctx, &req, b) {
 		return
 	}
 	res, err := fn(ctx, ctx.Param("id"), req)
@@ -68,7 +60,7 @@ func aksi[T any](ctx *gin.Context, b binding.Binding, gagal, sukses string,
 
 func (c *disiplinController) Lapor(ctx *gin.Context) {
 	var req dto.LaporRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Lapor(ctx.Request.Context(), middlewares.Actor(ctx), req)

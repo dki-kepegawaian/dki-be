@@ -131,17 +131,6 @@ func (m Modul) Kelompok(status string) string {
 	}
 }
 
-// StatusKelompok: kebalikan Kelompok; nil = semua status.
-func (m Modul) StatusKelompok(k string, semua []string) []string {
-	var out []string
-	for _, s := range semua {
-		if m.Kelompok(s) == k {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func has(xs []string, s string) bool {
 	for _, x := range xs {
 		if x == s {

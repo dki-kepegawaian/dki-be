@@ -75,7 +75,7 @@ func (c *logbookController) Rekap(ctx *gin.Context) {
 
 func (c *logbookController) Buat(ctx *gin.Context) {
 	var req dto.LogbookBuatRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Buat(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -84,7 +84,7 @@ func (c *logbookController) Buat(ctx *gin.Context) {
 
 func (c *logbookController) Ubah(ctx *gin.Context) {
 	var req dto.LogbookRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Ubah(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -98,7 +98,7 @@ func (c *logbookController) Hapus(ctx *gin.Context) {
 
 func (c *logbookController) Ajukan(ctx *gin.Context) {
 	var req dto.LogbookAjukanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	n, err := c.service.Ajukan(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -107,7 +107,7 @@ func (c *logbookController) Ajukan(ctx *gin.Context) {
 
 func (c *logbookController) Setujui(ctx *gin.Context) {
 	var req dto.LogbookSetujuiRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Setujui(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -116,7 +116,7 @@ func (c *logbookController) Setujui(ctx *gin.Context) {
 
 func (c *logbookController) Kembalikan(ctx *gin.Context) {
 	var req dto.LogbookKembalikanRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Kembalikan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

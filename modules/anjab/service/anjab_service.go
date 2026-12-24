@@ -18,9 +18,9 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/anjab/repository"
 	notifikasiService "github.com/Caknoooo/go-gin-clean-starter/modules/notifikasi/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -71,24 +71,13 @@ func (s *anjabService) transaksi(ctx context.Context, fn func(tx *gorm.DB) error
 	return s.db.WithContext(ctx).Transaction(fn)
 }
 
-func duplikat(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
-
 func parseTgl(s string) time.Time {
 	t, _ := time.Parse(dto.TglFormat, s) // format sudah divalidasi binding
 	return t
 }
 
 // hariIni dalam WIB, format 2006-01-02 (dibandingkan sebagai string).
-func hariIni() string {
-	loc, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		loc = time.FixedZone("WIB", 7*3600)
-	}
-	return time.Now().In(loc).Format(dto.TglFormat)
-}
+func hariIni() string { return helpers.HariIni().Format(dto.TglFormat) }
 
 func tglID(t time.Time) string {
 	bulan := []string{"Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"}
@@ -198,7 +187,7 @@ func (s *anjabService) BuatPeriode(ctx context.Context, actor entities.User, req
 	}
 	err = s.transaksi(ctx, func(tx *gorm.DB) error {
 		if err := s.repo.CreatePeriode(ctx, tx, &p); err != nil {
-			if duplikat(err) {
+			if utils.Duplikat(err) {
 				return utils.ErrConflict("periode " + p.TahunAjaran + " sudah ada")
 			}
 			return err
@@ -229,7 +218,7 @@ func (s *anjabService) UbahPeriode(ctx context.Context, actor entities.User, id 
 			return err
 		}
 		if err := s.repo.UpdatePeriode(ctx, tx, &p); err != nil {
-			if duplikat(err) {
+			if utils.Duplikat(err) {
 				return utils.ErrConflict("periode " + p.TahunAjaran + " sudah ada")
 			}
 			return err
@@ -640,7 +629,7 @@ func (s *anjabService) TambahGuru(ctx context.Context, actor entities.User, id s
 			MapelSK: rapikan(req.MapelSK), MapelRiil: rapikan(req.MapelRiil), JPRiil: req.JPRiil,
 		}
 		if err := s.repo.SaveGuru(ctx, tx, &g); err != nil {
-			if duplikat(err) {
+			if utils.Duplikat(err) {
 				return utils.ErrConflict(p.Nama + " sudah ada di daftar guru")
 			}
 			return err

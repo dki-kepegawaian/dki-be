@@ -2,27 +2,9 @@ package service
 
 import (
 	"testing"
-	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 )
-
-func TestTanggalWIB(t *testing.T) {
-	for jam, mau := range map[string]string{
-		"2026-12-21T16:59:59Z": "2026-12-21", // 23.59 WIB
-		"2026-12-21T17:00:00Z": "2026-12-22", // 00.00 WIB
-		"2026-12-21T23:59:59Z": "2026-12-22", // 06.59 WIB
-	} {
-		now, _ := time.Parse(time.RFC3339, jam)
-		got := tanggalWIB(now)
-		if got.Format(tglFormat) != mau {
-			t.Errorf("tanggalWIB(%s) = %s, mau %s", jam, got.Format(tglFormat), mau)
-		}
-		if isian, _ := time.Parse(tglFormat, mau); isian.After(got) {
-			t.Errorf("%s: tanggal hari ini dianggap masa depan", jam)
-		}
-	}
-}
 
 func TestBerkasSesuaiStatusNikah(t *testing.T) {
 	for status, c := range map[string]struct {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/go-pdf/fpdf"
 )
 
@@ -26,7 +27,7 @@ func (s *anjabService) LaporanPDF(ctx context.Context, actor entities.User, id s
 	pdf.CellFormat(0, 8, tr("Laporan Analisis Jabatan "+m.TahunAjaran), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "", 10)
 	pdf.CellFormat(0, 6, tr(fmt.Sprintf("%d dari %d sekolah ditetapkan · kekurangan %d guru · kelebihan %d guru · dicetak %s",
-		m.SekolahDitetapkan, m.TotalSekolah, m.KekuranganGuru, m.KelebihanGuru, time.Now().Format("02-01-2006 15:04"))), "", 1, "L", false, 0, "")
+		m.SekolahDitetapkan, m.TotalSekolah, m.KekuranganGuru, m.KelebihanGuru, time.Now().In(helpers.WIB).Format("02-01-2006 15:04"))), "", 1, "L", false, 0, "")
 	pdf.MultiCell(0, 6, tr(fmt.Sprintf("Acuan: %s · dasar JP: %s · jam wajib %d JP per minggu",
 		m.AcuanPeraturan, labelDasarJP[m.DasarJP], m.JamWajib)), "", "L", false)
 

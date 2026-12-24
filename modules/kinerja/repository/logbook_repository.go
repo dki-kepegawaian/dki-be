@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
@@ -10,7 +9,6 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -43,8 +41,7 @@ func NewLogbookRepository(db *gorm.DB) LogbookRepository {
 const logbookSekolah = "kinerja_logbook.sekolah_id"
 
 func hariGanda(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if utils.Duplikat(err) {
 		return utils.ErrConflict("pegawai sudah punya catatan logbook pada tanggal ini")
 	}
 	return err

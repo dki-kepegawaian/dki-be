@@ -115,7 +115,7 @@ func (r *kinerjaRepository) List(ctx context.Context, actor entities.User, f dto
 	}
 	var items []entities.KinerjaPenilaian
 	err := q.Preload("Pendidik").Preload("Sekolah").Preload("DokumenSistem").Preload("DokumenTTD").
-		Order("kinerja_penilaian.updated_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("kinerja_penilaian.updated_at DESC, kinerja_penilaian.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 
@@ -187,7 +187,7 @@ func (r *kinerjaRepository) Pegawai(ctx context.Context, actor entities.User, se
 		return nil, nil, 0, err
 	}
 	var items []entities.Pendidik
-	if err := q.Preload("Sekolah").Order("pendidik.nama ASC").Offset(offset).Limit(limit).Find(&items).Error; err != nil {
+	if err := q.Preload("Sekolah").Order("pendidik.nama ASC, pendidik.id").Offset(offset).Limit(limit).Find(&items).Error; err != nil {
 		return nil, nil, 0, err
 	}
 	out := map[uuid.UUID]dto.PenilaianPegawai{}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 )
 
 const tglFormat = "2006-01-02"
@@ -120,10 +121,8 @@ func dokumen(d *entities.Dokumen) *DokumenRingkas {
 	}
 }
 
-var wib = time.FixedZone("WIB", 7*3600)
-
 // HariIni adalah waktu sekarang menurut WIB, supaya tenggat tidak bergeser pukul 00.00-06.59.
-func HariIni() time.Time { return time.Now().In(wib) }
+func HariIni() time.Time { return time.Now().In(helpers.WIB) }
 
 // samarNIK: 3173050101900008 -> "3173 05•• •••• 0008".
 func samarNIK(nik string) string {

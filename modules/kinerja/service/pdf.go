@@ -8,11 +8,9 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kinerja/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/go-pdf/fpdf"
 )
-
-// wib dipakai untuk tanggal cetak; zona tetap supaya tidak bergantung tzdata di container.
-var wib = time.FixedZone("WIB", 7*60*60)
 
 // pejabatPenilai:Kepala Sudin tempat sekolah pegawai (Figma KP2 "Pejabat Penilai").
 func pejabatPenilai(k *entities.KinerjaPenilaian) string {
@@ -41,7 +39,7 @@ func buatPDF(k *entities.KinerjaPenilaian, dibuat time.Time) ([]byte, error) {
 		pdf.SetY(-12)
 		pdf.SetFont("Helvetica", "I", 7)
 		pdf.CellFormat(0, 4, tr(fmt.Sprintf("%s · dibuat Teralur %s WIB · halaman %d dari {nb}",
-			k.Nomor, dibuat.In(wib).Format("02-01-2006 15:04"), pdf.PageNo())), "", 0, "C", false, 0, "")
+			k.Nomor, dibuat.In(helpers.WIB).Format("02-01-2006 15:04"), pdf.PageNo())), "", 0, "C", false, 0, "")
 	})
 	pdf.AddPage()
 

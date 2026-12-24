@@ -107,7 +107,7 @@ func (r *suratRepository) List(ctx context.Context, actor entities.User, f dto.F
 	}
 	var items []entities.Surat
 	err := q.Preload("Pendidik").Preload("Sekolah.Sudin").Preload("Dokumen").Preload("DokumenTTD").
-		Order("surat.created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("surat.created_at DESC, surat.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

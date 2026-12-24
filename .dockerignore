@@ -8,6 +8,5 @@ volumes/
 docker/postgresql/
 docker/air/
 config/logs/
-logs.html
 *.exe
 main

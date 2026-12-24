@@ -53,7 +53,7 @@ func (r *pendidikRepository) List(ctx context.Context, actor entities.User, f Fi
 		return nil, 0, err
 	}
 	var items []entities.Pendidik
-	err := q.Preload("Sekolah").Order("pendidik.nama ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+	err := q.Preload("Sekolah").Order("pendidik.nama ASC, pendidik.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

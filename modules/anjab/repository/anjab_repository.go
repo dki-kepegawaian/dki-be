@@ -242,7 +242,7 @@ func (r *anjabRepository) List(ctx context.Context, actor entities.User, f dto.F
 	}
 	var items []entities.AnjabSekolah
 	err := q.Preload("Sekolah").Preload("Periode").
-		Order("sekolah.nama ASC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("sekolah.nama ASC, sekolah.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

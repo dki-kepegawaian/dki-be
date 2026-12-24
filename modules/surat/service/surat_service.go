@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 	"strings"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/arsipkan"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	dokumenService "github.com/Caknoooo/go-gin-clean-starter/modules/dokumen/service"
@@ -17,7 +18,6 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -57,19 +57,6 @@ func NewSuratService(
 	db *gorm.DB,
 ) SuratService {
 	return &suratService{repo: repo, dokumen: dokumen, notifikasi: notifikasi, db: db}
-}
-
-// transaksi menjalankan fn dalam satu transaksi. Berkas yang sudah tersimpan
-// lewat simpan() dihapus dari storage kalau transaksi gagal.
-func (s *suratService) transaksi(ctx context.Context, fn func(tx *gorm.DB, simpan func(*entities.Dokumen)) error) error {
-	var tersimpan []entities.Dokumen
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(tx, func(d *entities.Dokumen) { tersimpan = append(tersimpan, *d) })
-	})
-	if err != nil {
-		s.dokumen.Hapus(tersimpan...)
-	}
-	return err
 }
 
 func (s *suratService) catatTransisi(ctx context.Context, tx *gorm.DB, actor entities.User, sr *entities.Surat, ke, aksi, catatan string) error {
@@ -119,8 +106,7 @@ func (s *suratService) nomorSurat(ctx context.Context, tx *gorm.DB, isian string
 }
 
 func nomorBentrok(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if utils.Duplikat(err) {
 		return utils.ErrConflict("nomor surat sudah dipakai")
 	}
 	return err
@@ -143,7 +129,7 @@ func (s *suratService) Buat(ctx context.Context, actor entities.User, req dto.Bu
 	}
 
 	var id uuid.UUID
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -182,7 +168,7 @@ func (s *suratService) Ubah(ctx context.Context, actor entities.User, id string,
 		return dto.SuratResponse{}, utils.ErrBadRequest("perihal wajib diisi")
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		sr, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -232,7 +218,7 @@ func (s *suratService) Word(ctx context.Context, actor entities.User, id string)
 }
 
 func (s *suratService) BuatDokumen(ctx context.Context, actor entities.User, id string) (dto.SuratResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		sr, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -273,7 +259,7 @@ func (s *suratService) TetapkanFinal(ctx context.Context, actor entities.User, i
 		return dto.SuratResponse{}, utils.ErrBadRequest("ukuran hasil pindai maksimal 5 MB")
 	}
 
-	err := s.transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, simpan func(*entities.Dokumen)) error {
 		sr, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -327,7 +313,7 @@ func (s *suratService) Batalkan(ctx context.Context, actor entities.User, id str
 	if alasan == "" {
 		return dto.SuratResponse{}, utils.ErrBadRequest("alasan pembatalan wajib diisi")
 	}
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		sr, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err
@@ -346,7 +332,7 @@ func (s *suratService) Batalkan(ctx context.Context, actor entities.User, id str
 
 // Serahkan menandai surat asli sudah diserahkan ke guru/sekolah (S5). Status tetap final.
 func (s *suratService) Serahkan(ctx context.Context, actor entities.User, id string) (dto.SuratResponse, error) {
-	err := s.transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		sr, err := s.repo.GetForUpdate(ctx, tx, actor, id)
 		if err != nil {
 			return err

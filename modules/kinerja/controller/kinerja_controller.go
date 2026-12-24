@@ -35,14 +35,6 @@ func NewKinerjaController(s service.KinerjaService) KinerjaController {
 	return &kinerjaController{service: s}
 }
 
-func bind(ctx *gin.Context, req any, b binding.Binding) bool {
-	if err := ctx.ShouldBindWith(req, b); err != nil {
-		utils.RespondError(ctx, "data tidak valid", utils.ErrValidasi(err))
-		return false
-	}
-	return true
-}
-
 // periode membaca ?tahun= dan ?semester=. wajib=false membolehkan keduanya kosong (0).
 func periode(ctx *gin.Context, wajib bool) (int, int, bool) {
 	tahun, semester := 0, 0
@@ -66,7 +58,7 @@ func periode(ctx *gin.Context, wajib bool) (int, int, bool) {
 
 func (c *kinerjaController) Buat(ctx *gin.Context) {
 	var req dto.BuatRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.Buat(ctx.Request.Context(), middlewares.Actor(ctx), req)
@@ -142,7 +134,7 @@ func (c *kinerjaController) Detail(ctx *gin.Context) {
 
 func (c *kinerjaController) UbahNilai(ctx *gin.Context) {
 	var req dto.UbahNilaiRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.UbahNilai(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -164,7 +156,7 @@ func (c *kinerjaController) BuatDokumen(ctx *gin.Context) {
 
 func (c *kinerjaController) Finalkan(ctx *gin.Context) {
 	var req dto.FinalRequest
-	if !bind(ctx, &req, binding.FormMultipart) {
+	if !utils.Bind(ctx, &req, binding.FormMultipart) {
 		return
 	}
 	res, err := c.service.Finalkan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)
@@ -177,7 +169,7 @@ func (c *kinerjaController) Finalkan(ctx *gin.Context) {
 
 func (c *kinerjaController) BukaKembali(ctx *gin.Context) {
 	var req dto.BukaKembaliRequest
-	if !bind(ctx, &req, binding.JSON) {
+	if !utils.Bind(ctx, &req, binding.JSON) {
 		return
 	}
 	res, err := c.service.BukaKembali(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("id"), req)

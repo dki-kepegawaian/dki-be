@@ -7,6 +7,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/arsip/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -41,11 +42,9 @@ func valid(id string) bool {
 	return err == nil
 }
 
-var wib = time.FixedZone("WIB", 7*3600)
-
 // awalHari: pukul 00.00 WIB pada tanggal 2006-01-02.
 func awalHari(tanggal string) (time.Time, error) {
-	return time.ParseInLocation("2006-01-02", tanggal, wib)
+	return time.ParseInLocation("2006-01-02", tanggal, helpers.WIB)
 }
 
 func preloadVersi(db *gorm.DB) *gorm.DB {
@@ -74,7 +73,7 @@ func (r *arsipRepository) List(ctx context.Context, actor entities.User, f dto.F
 	}
 	var items []entities.Arsip
 	err := q.Preload("Pendidik").Preload("Sekolah").Preload("Versi", preloadVersi).Preload("Versi.Pengunggah").
-		Order("arsip.updated_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("arsip.updated_at DESC, arsip.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 
@@ -154,7 +153,7 @@ func (r *arsipRepository) Log(ctx context.Context, actor entities.User, f dto.Lo
 	err := q.Select(`arsip_log.created_at AS waktu, arsip_log.aksi, arsip_log.versi, arsip_log.keterangan,
 		users.name AS pengguna, users.role AS peran, arsip.id AS arsip_id, arsip.jenis_dokumen, arsip.nomor,
 		pendidik.nama AS pendidik_nama`).
-		Order("arsip_log.created_at DESC").Offset(f.Offset).Limit(f.Limit).Scan(&rows).Error
+		Order("arsip_log.created_at DESC, arsip_log.id").Offset(f.Offset).Limit(f.Limit).Scan(&rows).Error
 	return rows, total, err
 }
 

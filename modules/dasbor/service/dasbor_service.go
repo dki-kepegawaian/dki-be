@@ -96,11 +96,11 @@ type DasborService interface {
 
 type dasborService struct {
 	repo repository.DasborRepository
-	now  func() time.Time
+	now  func() time.Time // waktu sekarang dalam WIB
 }
 
 func NewDasborService(repo repository.DasborRepository) DasborService {
-	return &dasborService{repo: repo, now: time.Now}
+	return &dasborService{repo: repo, now: func() time.Time { return time.Now().In(helpers.WIB) }}
 }
 
 // peranTugas: admin melihat tugas staf Sudin.
@@ -166,7 +166,7 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 		}
 		for _, b := range rows {
 			t := byStatus[b.Status]
-			tenggat := helpers.TambahHariKerja(b.UpdatedAt, t.HariKerja)
+			tenggat := helpers.TambahHariKerja(b.UpdatedAt.In(helpers.WIB), t.HariKerja)
 			if m.PunyaTenggat && b.Tenggat != nil {
 				tenggat = *b.Tenggat
 			}
@@ -195,7 +195,7 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 				return TugasResponse{}, err
 			}
 			for _, b := range rows {
-				tenggat := helpers.TambahHariKerja(b.UpdatedAt, t.HariKerja)
+				tenggat := helpers.TambahHariKerja(b.UpdatedAt.In(helpers.WIB), t.HariKerja)
 				if terbuka && b.Tenggat != nil {
 					tenggat = *b.Tenggat
 				}

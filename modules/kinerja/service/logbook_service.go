@@ -13,6 +13,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kinerja/repository"
 	notifikasiService "github.com/Caknoooo/go-gin-clean-starter/modules/notifikasi/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/aktivitas"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -57,7 +58,7 @@ func terapkanLogbook(l *entities.KinerjaLogbook, req dto.LogbookRequest, kini ti
 	uraian, capaian := strings.TrimSpace(req.Uraian), strings.TrimSpace(req.Capaian)
 	if req.Kehadiran == entities.LogbookHadir {
 		var salah []string
-		if req.Tanggal > kini.In(wib).Format(time.DateOnly) {
+		if req.Tanggal > kini.In(helpers.WIB).Format(time.DateOnly) {
 			salah = append(salah, "tanggal kegiatan tidak boleh melewati hari ini")
 		}
 		if uraian == "" {

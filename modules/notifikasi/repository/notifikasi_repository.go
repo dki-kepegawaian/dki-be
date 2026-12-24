@@ -45,7 +45,7 @@ func (r *notifikasiRepository) ListByUser(ctx context.Context, userID uuid.UUID,
 		return nil, 0, err
 	}
 	var items []entities.Notifikasi
-	err := q.Order("created_at DESC").Offset(offset).Limit(limit).Find(&items).Error
+	err := q.Order("created_at DESC, id").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, err
 }
 

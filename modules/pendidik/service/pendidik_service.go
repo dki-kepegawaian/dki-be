@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
@@ -12,7 +11,6 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/impor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -113,8 +111,7 @@ func (s *pendidikService) simpan(ctx context.Context, p *entities.Pendidik) erro
 }
 
 func galatNIP(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if utils.Duplikat(err) {
 		return utils.ErrConflict("NIP sudah terdaftar")
 	}
 	return err

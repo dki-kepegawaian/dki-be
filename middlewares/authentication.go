@@ -26,19 +26,6 @@ func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
 		}
 
 		authHeader = strings.Replace(authHeader, "Bearer ", "", -1)
-		token, err := jwtService.ValidateToken(authHeader)
-		if err != nil {
-			response := utils.BuildResponseFailed("akses ditolak", "token tidak valid", nil)
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
-			return
-		}
-
-		if !token.Valid {
-			response := utils.BuildResponseFailed("akses ditolak", "token tidak valid", nil)
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
-			return
-		}
-
 		userId, err := jwtService.GetUserIDByToken(authHeader)
 		if err != nil {
 			response := utils.BuildResponseFailed("akses ditolak", "token tidak valid", nil)

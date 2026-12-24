@@ -131,7 +131,7 @@ func (r *kpRepository) List(ctx context.Context, actor entities.User, f dto.Filt
 	}
 	var items []entities.KenaikanPangkat
 	err := q.Preload("Pendidik").Preload("Sekolah").Preload("Berkas").
-		Order("kenaikan_pangkat.created_at DESC").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
+		Order("kenaikan_pangkat.created_at DESC, kenaikan_pangkat.id").Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
 

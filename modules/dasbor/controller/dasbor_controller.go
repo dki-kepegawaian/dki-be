@@ -31,7 +31,7 @@ func NewDasborController(s service.DasborService) DasborController {
 
 func (c *dasborController) Tugas(ctx *gin.Context) {
 	p := halaman.Bind(ctx)
-	res, err := c.service.Tugas(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Query("kategori"), ctx.Query("modul"), p.GetOffset(), p.GetLimit())
+	res, err := c.service.Tugas(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Query("kategori"), ctx.Query("modul"), ctx.Query("urut"), p.GetOffset(), p.GetLimit())
 	if err != nil {
 		utils.RespondError(ctx, "gagal mengambil tugas", err)
 		return

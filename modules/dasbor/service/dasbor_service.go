@@ -86,7 +86,7 @@ type AnjabStat struct {
 }
 
 type DasborService interface {
-	Tugas(ctx context.Context, actor entities.User, kategori, modul string, offset, limit int) (TugasResponse, error)
+	Tugas(ctx context.Context, actor entities.User, kategori, modul, urut string, offset, limit int) (TugasResponse, error)
 	Pengajuan(ctx context.Context, actor entities.User, modul []string, kelompok, search string, offset, limit int) ([]PengajuanItem, int64, error)
 	PengajuanCSV(ctx context.Context, actor entities.User, modul []string, kelompok, search string) ([]byte, error)
 	KirimPengingatTenggat(ctx context.Context) (int, error)
@@ -133,7 +133,10 @@ func (s *dasborService) hariIni() time.Time {
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, n.Location())
 }
 
-func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori, modul string, offset, limit int) (TugasResponse, error) {
+// UrutTenggat mengurutkan tugas dari tenggat terdekat. Selain itu: pengajuan terbaru dulu.
+const UrutTenggat = "tenggat"
+
+func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori, modul, urut string, offset, limit int) (TugasResponse, error) {
 	peran := peranTugas(actor)
 	hariIni := s.hariIni()
 	var items []TugasItem
@@ -205,7 +208,12 @@ func (s *dasborService) Tugas(ctx context.Context, actor entities.User, kategori
 		}
 	}
 
-	sort.SliceStable(items, func(i, j int) bool { return items[i].Tenggat < items[j].Tenggat })
+	sort.SliceStable(items, func(i, j int) bool {
+		if urut == UrutTenggat {
+			return items[i].Tenggat < items[j].Tenggat
+		}
+		return items[i].Dibuat.After(items[j].Dibuat)
+	})
 	per := map[string]int{spek.KategoriPerluTindakan: 0, spek.KategoriMenungguFisik: 0, spek.KategoriMenungguTTD: 0}
 	var hasil []TugasItem
 	for _, it := range items {

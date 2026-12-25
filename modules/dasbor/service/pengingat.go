@@ -29,7 +29,7 @@ func (s *dasborService) KirimPengingatTenggat(ctx context.Context) (int, error) 
 	sejak := s.now().Add(-selangPengingat)
 	_, err = s.repo.DenganKunciPengingat(ctx, func(tx *gorm.DB) error {
 		for _, u := range users {
-			res, err := s.Tugas(ctx, u, "", "", 0, batasPerModul*10)
+			res, err := s.Tugas(ctx, u, "", "", UrutTenggat, 0, batasPerModul*10)
 			if err != nil {
 				return err
 			}

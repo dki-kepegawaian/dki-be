@@ -4382,12 +4382,13 @@ paths:
   /api/dasbor/tugas:
     get:
       tags: [Dasbor Lintas Modul]
-      summary: Tugas Saya sesuai peran, urut tenggat terdekat (T1)
+      summary: Tugas Saya sesuai peran, pengajuan terbaru dulu (T1)
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
         - { name: kategori, in: query, schema: { type: string, enum: [perlu_tindakan, menunggu_fisik, menunggu_ttd] } }
         - { name: modul, in: query, schema: { $ref: "#/components/schemas/DasborModul" } }
+        - { name: urut, in: query, description: "`tenggat` = tenggat terdekat dulu; kosong = pengajuan terbaru dulu", schema: { type: string, enum: [tenggat] } }
       responses:
         "200":
           description: Tugas

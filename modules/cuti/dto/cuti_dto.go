@@ -53,8 +53,9 @@ type (
 		CutiIDs         []string `json:"cuti_ids" binding:"required,min=1,max=1000,dive,uuid"`
 		TanggalDiterima string   `json:"tanggal_diterima" binding:"required,datetime=2006-01-02"`
 		PenerimaID      string   `json:"penerima_id" binding:"omitempty,uuid"`
-		NotaDinasAda    *bool    `json:"nota_dinas_ada" binding:"required"`
-		Catatan         string   `json:"catatan" binding:"max=1000"`
+		// NotaDinasAda wajib true, kecuali semua pengajuan yang dipilih adalah cuti sakit.
+		NotaDinasAda *bool  `json:"nota_dinas_ada"`
+		Catatan      string `json:"catatan" binding:"max=1000"`
 	}
 
 	// KeputusanRequest dikirim sebagai multipart/form-data (C5).

@@ -22,6 +22,18 @@ type template struct {
 	Penutup   string
 }
 
+// templateDari mengambil template jenis bawaan, atau jenis buatan Sudin yang sudah dimuat di surat.
+func templateDari(s entities.Surat) template {
+	if t, ok := templates[s.Jenis]; ok || s.JenisKhusus == nil {
+		return t
+	}
+	j := s.JenisKhusus
+	return template{
+		Label: j.Label, Deskripsi: j.Deskripsi, Judul: strings.ToUpper(j.Judul),
+		Berkas: j.Kode, Pembuka: j.Pembuka, Penutup: j.Penutup,
+	}
+}
+
 // Urutan dan teks label/deskripsi mengikuti S1 Figma.
 var urutanJenis = []string{
 	entities.SuratJenisTunjangan,
@@ -127,20 +139,32 @@ func gabung(sep string, bagian ...string) string {
 
 func namaBerkas(s entities.Surat) string {
 	nomor := strings.NewReplacer("/", "-", " ", "_").Replace(s.Nomor)
-	return templates[s.Jenis].Berkas + "_" + nomor + ".pdf"
+	return templateDari(s).Berkas + "_" + nomor + ".pdf"
 }
 
 // isiSurat adalah teks surat yang sama untuk PDF dan Word.
 type isiSurat struct {
 	Kop, Judul, Nomor, Perihal, Pembuka string
-	Baris                               [][2]string
+	Pegawai                             [][][2]string // satu blok per pendidik
 	Keterangan, Penutup                 string
 	Tanggal, PenandaTangan, NamaPejabat string
 }
 
+func barisPegawai(p *entities.Pendidik, unitKerja string) [][2]string {
+	baris := [][2]string{{"Nama", p.Nama}}
+	if id := barisIdentitas(p); id != nil {
+		baris = append(baris, *id)
+	}
+	return append(baris,
+		[2]string{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
+		[2]string{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
+		[2]string{"Unit kerja", unitKerja},
+	)
+}
+
 // susunIsi mengisi template jenis surat. Surat wajib sudah memuat Pendidik dan Sekolah.Sudin.
 func susunIsi(s entities.Surat) isiSurat {
-	t := templates[s.Jenis]
+	t := templateDari(s)
 	var sudin *entities.Sudin
 	unitKerja := "-"
 	if s.Sekolah != nil {
@@ -155,18 +179,22 @@ func susunIsi(s entities.Surat) isiSurat {
 		"{unit_kerja}", unitKerja,
 		"{perihal}", s.Perihal,
 	)
-	baris := [][2]string{{"Nama", p.Nama}}
-	if id := barisIdentitas(p); id != nil {
-		baris = append(baris, *id)
+	pegawai := [][][2]string{barisPegawai(p, unitKerja)}
+	for _, l := range s.PendidikLain {
+		unit := "-"
+		if l.Pendidik.Sekolah != nil {
+			unit = l.Pendidik.Sekolah.Nama
+		}
+		pegawai = append(pegawai, barisPegawai(l.Pendidik, unit))
 	}
-	baris = append(baris,
-		[2]string{"Pangkat/golongan", gabung(" · ", p.Pangkat, p.Golongan)},
-		[2]string{"Jabatan", gabung(" · ", p.Jabatan, p.JabatanDapodik)},
-		[2]string{"Unit kerja", unitKerja},
-	)
+	if len(pegawai) > 1 {
+		for i := range pegawai {
+			pegawai[i][0][0] = fmt.Sprintf("%d. Nama", i+1)
+		}
+	}
 	return isiSurat{
 		Kop: strings.ToUpper(kop(sudin)), Judul: t.Judul, Nomor: s.Nomor, Perihal: s.Perihal,
-		Pembuka: isi.Replace(t.Pembuka), Baris: baris,
+		Pembuka: isi.Replace(t.Pembuka), Pegawai: pegawai,
 		Keterangan: strings.TrimSpace(s.Keterangan), Penutup: isi.Replace(t.Penutup),
 		Tanggal: "Jakarta, " + tanggalIndonesia(s.TanggalSurat), PenandaTangan: ttd,
 		NamaPejabat: "(nama & NIP pejabat penanda tangan)",
@@ -177,7 +205,7 @@ func susunIsi(s entities.Surat) isiSurat {
 func renderPDF(s entities.Surat) ([]byte, error) {
 	i := susunIsi(s)
 	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetTitle(templates[s.Jenis].Label+" "+s.Nomor, true)
+	pdf.SetTitle(templateDari(s).Label+" "+s.Nomor, true)
 	pdf.SetMargins(25, 20, 25)
 	pdf.SetAutoPageBreak(true, 20)
 	pdf.AddPage()
@@ -206,11 +234,16 @@ func renderPDF(s entities.Surat) ([]byte, error) {
 	pdf.MultiCell(lebar, 6, tr(i.Pembuka), "", "J", false)
 	pdf.Ln(2)
 
-	for _, b := range i.Baris {
-		pdf.SetX(35)
-		pdf.CellFormat(40, 6, tr(b[0]), "", 0, "L", false, 0, "")
-		pdf.CellFormat(4, 6, ":", "", 0, "L", false, 0, "")
-		pdf.MultiCell(lebar-54, 6, tr(b[1]), "", "L", false)
+	for n, baris := range i.Pegawai {
+		if n > 0 {
+			pdf.Ln(3)
+		}
+		for _, b := range baris {
+			pdf.SetX(35)
+			pdf.CellFormat(40, 6, tr(b[0]), "", 0, "L", false, 0, "")
+			pdf.CellFormat(4, 6, ":", "", 0, "L", false, 0, "")
+			pdf.MultiCell(lebar-54, 6, tr(b[1]), "", "L", false)
+		}
 	}
 	pdf.Ln(3)
 	if i.Keterangan != "" {

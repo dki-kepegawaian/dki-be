@@ -14,7 +14,7 @@ type (
 	// AjukanRequest dikirim operator sebagai multipart/form-data (DP1 + DP2).
 	// isian berupa string JSON objek, mis. {"nama_operator_baru":"Rizky"}.
 	AjukanRequest struct {
-		Jenis      string                  `form:"jenis" binding:"required,oneof=revisi_akun_operator autentikasi_ptk kode_referral_yayasan perbaikan_data_ptk lainnya"`
+		Jenis      string                  `form:"jenis" binding:"required,max=30"`
 		PendidikID string                  `form:"pendidik_id" binding:"omitempty,uuid"`
 		Isian      map[string]string       `form:"isian" binding:"max=20,dive,keys,max=50,endkeys,max=1000"`
 		Uraian     string                  `form:"uraian" binding:"required,max=2000"`
@@ -36,6 +36,13 @@ type (
 	TinjauRequest struct {
 		Keputusan string `json:"keputusan" binding:"required,oneof=selesai perlu_info_tambahan"`
 		Catatan   string `json:"catatan" binding:"required,max=2000"`
+	}
+
+	// LayananRequest menambah atau mengubah jenis layanan di menu Dapodik.
+	LayananRequest struct {
+		Label     string `json:"label" binding:"required,max=100"`
+		Deskripsi string `json:"deskripsi" binding:"max=300"`
+		Aktif     *bool  `json:"aktif"` // kosong = aktif
 	}
 
 	Filter struct {
@@ -91,6 +98,7 @@ type (
 		ID                  string             `json:"id"`
 		Nomor               string             `json:"nomor"`
 		Jenis               string             `json:"jenis"`
+		JenisLabel          string             `json:"jenis_label"`
 		Status              string             `json:"status"`
 		Isian               map[string]string  `json:"isian"`
 		Uraian              string             `json:"uraian"`
@@ -145,6 +153,9 @@ func FromEntity(t entities.DapodikTiket, nikUtuh bool) TiketResponse {
 		DiselesaikanAt:      t.DiselesaikanAt,
 		CreatedAt:           t.CreatedAt,
 		UpdatedAt:           t.UpdatedAt,
+	}
+	if t.Layanan != nil {
+		r.JenisLabel = t.Layanan.Label
 	}
 	for k, v := range t.Isian {
 		if k == "nik_operator_baru" && !nikUtuh {

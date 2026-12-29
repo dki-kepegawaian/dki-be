@@ -2,7 +2,9 @@ package dto
 
 // PendidikRequest dipakai untuk tambah dan ubah. Saat ubah, semua kolom dikirim ulang (PUT).
 type PendidikRequest struct {
-	SekolahID         string  `json:"sekolah_id" binding:"required,uuid"`
+	SekolahID string `json:"sekolah_id" binding:"required,uuid"`
+	// Kosong = tetap seperti semula (data baru: pendidik).
+	Kategori          string  `json:"kategori" binding:"omitempty,oneof=pendidik tendik kepala_sekolah"`
 	Nama              string  `json:"nama" binding:"required,min=2,max=150"`
 	NIP               *string `json:"nip" binding:"omitempty,numeric,len=18"`
 	NIK               string  `json:"nik" binding:"omitempty,numeric,len=16"`

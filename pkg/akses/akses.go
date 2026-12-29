@@ -36,6 +36,16 @@ func Scope(actor entities.User, column string) func(*gorm.DB) *gorm.DB {
 	}
 }
 
+// KodeSudinUtama: Teralur hanya dipakai di Jakarta Barat, jadi admin tidak perlu memilih Sudin.
+const KodeSudinUtama = "JB"
+
+// SudinBawaan mengembalikan Sudin yang dipakai saat admin tidak menyebut Sudin.
+func SudinBawaan(db *gorm.DB) (uuid.UUID, error) {
+	var s entities.Sudin
+	err := db.Select("id").Take(&s, "kode = ?", KodeSudinUtama).Error
+	return s.ID, err
+}
+
 // BolehSekolah mengecek apakah actor boleh mengakses data milik satu sekolah.
 func BolehSekolah(db *gorm.DB, actor entities.User, sekolahID uuid.UUID) (bool, error) {
 	var n int64

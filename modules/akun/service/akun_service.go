@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"regexp"
 	"strings"
 
@@ -16,12 +17,15 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AkunService interface {
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]userDto.UserResponse, int64, error)
 	Detail(ctx context.Context, actor entities.User, id string) (userDto.UserResponse, error)
 	Tambah(ctx context.Context, actor entities.User, req dto.TambahRequest) (userDto.UserResponse, error)
+	// OperatorMassal membuat satu akun operator untuk setiap sekolah yang belum punya.
+	OperatorMassal(ctx context.Context, actor entities.User) ([]dto.AkunBaru, error)
 	Ubah(ctx context.Context, actor entities.User, id string, req dto.UbahRequest) (userDto.UserResponse, error)
 	ResetPassword(ctx context.Context, actor entities.User, id string, req dto.ResetPasswordRequest) error
 	Nonaktifkan(ctx context.Context, actor entities.User, id string) error
@@ -70,7 +74,8 @@ func (s *akunService) penempatan(ctx context.Context, actor entities.User, role,
 			return nil, actor.SudinID, nil // staf Sudin hanya bisa menempatkan di Sudin-nya
 		}
 		if sudinID == "" {
-			return nil, nil, utils.ErrBadRequest("sudin_id wajib untuk staf Sudin dan pimpinan")
+			id, err := akses.SudinBawaan(s.db.WithContext(ctx))
+			return nil, &id, err
 		}
 		id := uuid.MustParse(sudinID)
 		var n int64
@@ -166,6 +171,49 @@ func (s *akunService) Tambah(ctx context.Context, actor entities.User, req dto.T
 		return userDto.UserResponse{}, err
 	}
 	return s.Detail(ctx, actor, u.ID.String())
+}
+
+func (s *akunService) OperatorMassal(ctx context.Context, actor entities.User) ([]dto.AkunBaru, error) {
+	sekolah, err := s.repo.SekolahTanpaOperator(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if len(sekolah) == 0 {
+		return nil, utils.ErrBadRequest("semua sekolah sudah punya akun operator")
+	}
+	out := make([]dto.AkunBaru, 0, len(sekolah))
+	err = s.repo.Transaction(ctx, func(tx *gorm.DB) error {
+		for _, sk := range sekolah {
+			username, password := "operator."+sk.NPSN, rand.Text()[:12]
+			u := entities.User{
+				// Domain .invalid tidak pernah ada, jadi alamat sementara ini tidak menjangkau siapa pun.
+				Name: potong("Operator "+sk.Nama, 100), Email: username + "@teralur.invalid", Username: &username,
+				Password: password, Role: constants.ENUM_ROLE_OPERATOR_SEKOLAH, SekolahID: &sk.ID, IsVerified: true, IsAktif: true,
+			}
+			if err := tx.Omit(clause.Associations).Create(&u).Error; err != nil {
+				if utils.Duplikat(err) {
+					return utils.ErrConflict("username " + username + " sudah dipakai akun lain")
+				}
+				return err
+			}
+			if err := aktivitas.Catat(tx, actor.ID, "akun.tambah", "akun", u.ID, username+" ("+u.Role+")"); err != nil {
+				return err
+			}
+			out = append(out, dto.AkunBaru{NPSN: sk.NPSN, Sekolah: sk.Nama, Kecamatan: sk.Kecamatan, Username: username, Password: password})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func potong(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func (s *akunService) Ubah(ctx context.Context, actor entities.User, id string, req dto.UbahRequest) (userDto.UserResponse, error) {

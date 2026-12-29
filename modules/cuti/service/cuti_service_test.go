@@ -29,3 +29,19 @@ func TestCekKeputusan(t *testing.T) {
 		}
 	}
 }
+
+func TestAturanCuti(t *testing.T) {
+	for status, mau := range map[string]bool{
+		entities.StatusKepegawaianKKI: true, entities.StatusKepegawaianPPPKPW: true,
+		entities.StatusKepegawaianPNS: false, entities.StatusKepegawaianPPPK: false,
+	} {
+		if bolehCuti(status) != mau {
+			t.Errorf("bolehCuti(%s) = %v, mau %v", status, !mau, mau)
+		}
+	}
+	for jenis := range labelJenis {
+		if mau := jenis != entities.CutiJenisSakit; perluNotaDinas(jenis) != mau {
+			t.Errorf("perluNotaDinas(%s) = %v, mau %v", jenis, !mau, mau)
+		}
+	}
+}

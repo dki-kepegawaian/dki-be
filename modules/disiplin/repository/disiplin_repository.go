@@ -22,8 +22,8 @@ type DisiplinRepository interface {
 	// GetForUpdate mengunci baris kasus (SELECT ... FOR UPDATE) dalam scope actor.
 	GetForUpdate(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Disiplin, error)
 	GetDetail(ctx context.Context, actor entities.User, id string) (entities.Disiplin, error)
-	// GetBerkas mengambil berkas kasus dalam scope actor. internal=false menyaring berkas internal.
-	GetBerkas(ctx context.Context, actor entities.User, id, dokumenID string, internal bool) (entities.DisiplinBerkas, error)
+	// GetBerkas mengambil berkas kasus dalam scope actor.
+	GetBerkas(ctx context.Context, actor entities.User, id, dokumenID string) (entities.DisiplinBerkas, error)
 	List(ctx context.Context, actor entities.User, f dto.Filter) ([]entities.Disiplin, int64, error)
 	PerStatus(ctx context.Context, actor entities.User) (map[string]int64, error)
 	NomorTenggat(ctx context.Context, actor entities.User, dari, sampai *time.Time) ([]string, error)
@@ -32,7 +32,6 @@ type DisiplinRepository interface {
 	GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Pendidik, error)
 	StafSudinSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 	PimpinanSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
-	OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 }
 
 type disiplinRepository struct {
@@ -104,7 +103,7 @@ func (r *disiplinRepository) GetDetail(ctx context.Context, actor entities.User,
 	return d, err
 }
 
-func (r *disiplinRepository) GetBerkas(ctx context.Context, actor entities.User, id, dokumenID string, internal bool) (entities.DisiplinBerkas, error) {
+func (r *disiplinRepository) GetBerkas(ctx context.Context, actor entities.User, id, dokumenID string) (entities.DisiplinBerkas, error) {
 	var b entities.DisiplinBerkas
 	if _, err := uuid.Parse(id); err != nil {
 		return b, gorm.ErrRecordNotFound
@@ -112,14 +111,11 @@ func (r *disiplinRepository) GetBerkas(ctx context.Context, actor entities.User,
 	if _, err := uuid.Parse(dokumenID); err != nil {
 		return b, gorm.ErrRecordNotFound
 	}
-	q := r.db.WithContext(ctx).
+	err := r.db.WithContext(ctx).
 		Joins("JOIN disiplin ON disiplin.id = disiplin_berkas.disiplin_id").
 		Scopes(akses.Scope(actor, "disiplin.sekolah_id")).
-		Where("disiplin_berkas.disiplin_id = ? AND disiplin_berkas.dokumen_id = ?", id, dokumenID)
-	if !internal {
-		q = q.Where("disiplin_berkas.internal = false")
-	}
-	err := q.Preload("Dokumen").Take(&b).Error
+		Where("disiplin_berkas.disiplin_id = ? AND disiplin_berkas.dokumen_id = ?", id, dokumenID).
+		Preload("Dokumen").Take(&b).Error
 	return b, err
 }
 
@@ -140,9 +136,7 @@ func (r *disiplinRepository) List(ctx context.Context, actor entities.User, f dt
 	if f.Tahun > 0 {
 		q = q.Where("EXTRACT(YEAR FROM disiplin.created_at AT TIME ZONE 'Asia/Jakarta') = ?", f.Tahun)
 	}
-	if f.Search != "" && f.HanyaNomor {
-		q = q.Where("disiplin.nomor ILIKE ?", "%"+f.Search+"%")
-	} else if f.Search != "" {
+	if f.Search != "" {
 		q = q.Joins("JOIN pendidik ON pendidik.id = disiplin.pendidik_id").
 			Where("(disiplin.nomor ILIKE ? OR pendidik.nama ILIKE ? OR pendidik.nip LIKE ?)",
 				"%"+f.Search+"%", "%"+f.Search+"%", f.Search+"%")
@@ -229,8 +223,4 @@ func (r *disiplinRepository) StafSudinSekolah(ctx context.Context, tx *gorm.DB, 
 
 func (r *disiplinRepository) PimpinanSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error) {
 	return penerima.PimpinanSekolah(ctx, r.tx(tx), sekolahID)
-}
-
-func (r *disiplinRepository) OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error) {
-	return penerima.OperatorSekolah(ctx, r.tx(tx), sekolahID)
 }

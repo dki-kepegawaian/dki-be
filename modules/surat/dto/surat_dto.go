@@ -13,12 +13,26 @@ type (
 	// BuatRequest menyimpan draf surat (S2 > Simpan draf).
 	// Nomor boleh kosong; server lalu memberi nomor urut berikutnya.
 	BuatRequest struct {
-		Jenis        string `json:"jenis" binding:"required,oneof=tunjangan aktif_mengajar pengantar_kenaikan_pangkat izin_cuti pengantar_pensiun"`
-		PendidikID   string `json:"pendidik_id" binding:"required,uuid"`
-		Perihal      string `json:"perihal" binding:"required,max=300"`
-		TanggalSurat string `json:"tanggal_surat" binding:"required,datetime=2006-01-02"`
-		Nomor        string `json:"nomor" binding:"omitempty,max=50"`
-		Keterangan   string `json:"keterangan" binding:"max=2000"`
+		Jenis      string `json:"jenis" binding:"required,max=40"`
+		PendidikID string `json:"pendidik_id" binding:"required,uuid"`
+		// PendidikLain: pendidik kedua dan seterusnya, hanya untuk jenis surat banyak_guru.
+		PendidikLain []string `json:"pendidik_lain" binding:"max=29,dive,uuid"`
+		Perihal      string   `json:"perihal" binding:"required,max=300"`
+		TanggalSurat string   `json:"tanggal_surat" binding:"required,datetime=2006-01-02"`
+		Nomor        string   `json:"nomor" binding:"omitempty,max=50"`
+		Keterangan   string   `json:"keterangan" binding:"max=2000"`
+	}
+
+	// JenisRequest menambah atau mengubah jenis surat buatan Sudin. Pembuka dan penutup boleh
+	// memuat {penanda_tangan}, {nama}, {unit_kerja}, dan {perihal}.
+	JenisRequest struct {
+		Label      string `json:"label" binding:"required,max=100"`
+		Deskripsi  string `json:"deskripsi" binding:"max=300"`
+		Judul      string `json:"judul" binding:"required,max=100"`
+		Pembuka    string `json:"pembuka" binding:"required,max=1000"`
+		Penutup    string `json:"penutup" binding:"required,max=1000"`
+		BanyakGuru bool   `json:"banyak_guru"`
+		Aktif      *bool  `json:"aktif"` // kosong = aktif
 	}
 
 	// UbahRequest mengubah isian surat yang masih draf (S3 > Ubah isian).
@@ -55,6 +69,13 @@ type (
 		Kode      string `json:"kode"`
 		Label     string `json:"label"`
 		Deskripsi string `json:"deskripsi"`
+		// Bawaan: templatnya tetap, tidak bisa diubah dari aplikasi.
+		Bawaan     bool   `json:"bawaan"`
+		Judul      string `json:"judul"`
+		Pembuka    string `json:"pembuka"`
+		Penutup    string `json:"penutup"`
+		BanyakGuru bool   `json:"banyak_guru"`
+		Aktif      bool   `json:"aktif"`
 	}
 
 	PendidikRingkas struct {
@@ -66,6 +87,7 @@ type (
 		Golongan          string  `json:"golongan"`
 		Jabatan           string  `json:"jabatan"`
 		JabatanDapodik    string  `json:"jabatan_dapodik"`
+		SekolahNama       string  `json:"sekolah_nama,omitempty"`
 	}
 
 	SekolahRingkas struct {
@@ -92,23 +114,24 @@ type (
 	}
 
 	SuratResponse struct {
-		ID            string           `json:"id"`
-		Nomor         string           `json:"nomor"`
-		Jenis         string           `json:"jenis"`
-		JenisLabel    string           `json:"jenis_label"`
-		Status        string           `json:"status"`
-		Perihal       string           `json:"perihal"`
-		TanggalSurat  string           `json:"tanggal_surat"`
-		Keterangan    string           `json:"keterangan"`
-		Kop           string           `json:"kop"`
-		PenandaTangan string           `json:"penanda_tangan"`
-		Pendidik      *PendidikRingkas `json:"pendidik,omitempty"`
-		Sekolah       *SekolahRingkas  `json:"sekolah,omitempty"`
-		Dokumen       *DokumenRingkas  `json:"dokumen,omitempty"`
-		DokumenTTD    *DokumenRingkas  `json:"dokumen_ttd,omitempty"`
-		FinalAt       *time.Time       `json:"final_at"`
-		DiserahkanAt  *time.Time       `json:"diserahkan_at"`
-		AlasanBatal   string           `json:"alasan_batal"`
+		ID            string            `json:"id"`
+		Nomor         string            `json:"nomor"`
+		Jenis         string            `json:"jenis"`
+		JenisLabel    string            `json:"jenis_label"`
+		Status        string            `json:"status"`
+		Perihal       string            `json:"perihal"`
+		TanggalSurat  string            `json:"tanggal_surat"`
+		Keterangan    string            `json:"keterangan"`
+		Kop           string            `json:"kop"`
+		PenandaTangan string            `json:"penanda_tangan"`
+		Pendidik      *PendidikRingkas  `json:"pendidik,omitempty"`
+		PendidikLain  []PendidikRingkas `json:"pendidik_lain,omitempty"`
+		Sekolah       *SekolahRingkas   `json:"sekolah,omitempty"`
+		Dokumen       *DokumenRingkas   `json:"dokumen,omitempty"`
+		DokumenTTD    *DokumenRingkas   `json:"dokumen_ttd,omitempty"`
+		FinalAt       *time.Time        `json:"final_at"`
+		DiserahkanAt  *time.Time        `json:"diserahkan_at"`
+		AlasanBatal   string            `json:"alasan_batal"`
 
 		Riwayat   []RiwayatResponse `json:"riwayat,omitempty"`
 		CreatedAt time.Time         `json:"created_at"`
@@ -127,6 +150,20 @@ func dokumen(d *entities.Dokumen) *DokumenRingkas {
 		Ukuran:   d.Ukuran,
 		URL:      "/api/dokumen/" + d.ID.String(),
 	}
+}
+
+func pendidik(p *entities.Pendidik) *PendidikRingkas {
+	if p == nil {
+		return nil
+	}
+	r := &PendidikRingkas{
+		ID: p.ID.String(), Nama: p.Nama, NIP: p.NIP, StatusKepegawaian: p.StatusKepegawaian,
+		Pangkat: p.Pangkat, Golongan: p.Golongan, Jabatan: p.Jabatan, JabatanDapodik: p.JabatanDapodik,
+	}
+	if p.Sekolah != nil {
+		r.SekolahNama = p.Sekolah.Nama
+	}
+	return r
 }
 
 // FromEntity memetakan surat ke respons. jenisLabel, kop, dan penandaTangan
@@ -151,10 +188,10 @@ func FromEntity(s entities.Surat, jenisLabel, kop, penandaTangan string) SuratRe
 		CreatedAt:     s.CreatedAt,
 		UpdatedAt:     s.UpdatedAt,
 	}
-	if p := s.Pendidik; p != nil {
-		r.Pendidik = &PendidikRingkas{
-			ID: p.ID.String(), Nama: p.Nama, NIP: p.NIP, StatusKepegawaian: p.StatusKepegawaian,
-			Pangkat: p.Pangkat, Golongan: p.Golongan, Jabatan: p.Jabatan, JabatanDapodik: p.JabatanDapodik,
+	r.Pendidik = pendidik(s.Pendidik)
+	for _, l := range s.PendidikLain {
+		if p := pendidik(l.Pendidik); p != nil {
+			r.PendidikLain = append(r.PendidikLain, *p)
 		}
 	}
 	if sk := s.Sekolah; sk != nil {

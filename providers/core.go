@@ -161,7 +161,7 @@ func RegisterDependencies(injector *do.Injector) {
 	})
 
 	// Sikap Disiplin
-	disiplinSvc := disiplinService.NewDisiplinService(disiplinRepo.NewDisiplinRepository(db), dokumenSvc, notifikasiSvc, st, db)
+	disiplinSvc := disiplinService.NewDisiplinService(disiplinRepo.NewDisiplinRepository(db), dokumenSvc, notifikasiSvc, st)
 	do.Provide(injector, func(i *do.Injector) (disiplinController.DisiplinController, error) {
 		return disiplinController.NewDisiplinController(disiplinSvc), nil
 	})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/akun/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,6 +18,8 @@ type AkunRepository interface {
 	GetByID(ctx context.Context, actor entities.User, id string) (entities.User, error)
 	EmailDipakai(ctx context.Context, email string, kecuali uuid.UUID) (bool, error)
 	UsernameDipakai(ctx context.Context, username string, kecuali uuid.UUID) (bool, error)
+	// SekolahTanpaOperator: sekolah di wilayah actor yang belum punya akun operator, aktif maupun tidak.
+	SekolahTanpaOperator(ctx context.Context, actor entities.User) ([]entities.Sekolah, error)
 	Create(ctx context.Context, u *entities.User) error
 	Save(ctx context.Context, tx *gorm.DB, u *entities.User) error
 	UpdatePassword(ctx context.Context, tx *gorm.DB, id uuid.UUID, hash string) error
@@ -94,6 +97,14 @@ func (r *akunRepository) EmailDipakai(ctx context.Context, email string, kecuali
 	var n int64
 	err := r.db.WithContext(ctx).Model(&entities.User{}).Where("LOWER(email) = LOWER(?) AND id <> ?", email, kecuali).Count(&n).Error
 	return n > 0, err
+}
+
+func (r *akunRepository) SekolahTanpaOperator(ctx context.Context, actor entities.User) ([]entities.Sekolah, error) {
+	var items []entities.Sekolah
+	err := r.db.WithContext(ctx).Scopes(akses.Scope(actor, "sekolah.id")).
+		Where("NOT EXISTS (SELECT 1 FROM users WHERE users.sekolah_id = sekolah.id AND users.role = ?)", constants.ENUM_ROLE_OPERATOR_SEKOLAH).
+		Order("nama ASC, id").Find(&items).Error
+	return items, err
 }
 
 func (r *akunRepository) Create(ctx context.Context, u *entities.User) error {

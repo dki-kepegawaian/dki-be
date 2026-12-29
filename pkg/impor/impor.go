@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,8 +92,8 @@ type Lembar struct {
 }
 
 func (l Lembar) Sel(row []string, kolom string) string {
-	i := l.idx[kolom]
-	if i >= len(row) {
+	i, ok := l.idx[kolom]
+	if !ok || i >= len(row) {
 		return ""
 	}
 	return strings.TrimSpace(row[i])
@@ -100,7 +101,8 @@ func (l Lembar) Sel(row []string, kolom string) string {
 
 // BacaLembar membaca lembar baris demi baris dan hanya menyimpan kolom yang dipakai,
 // supaya berkas yang direkayasa (sel di kolom jauh, jutaan baris) tidak menghabiskan memori.
-func BacaLembar(f *excelize.File, nama string, kolom []string) (Lembar, error) {
+// Kolom opsional yang tidak ada di berkas dibaca sebagai kosong.
+func BacaLembar(f *excelize.File, nama string, kolom []string, opsional ...string) (Lembar, error) {
 	l := Lembar{nama: nama, idx: map[string]int{}}
 	rows, err := f.Rows(nama)
 	if err != nil {
@@ -124,6 +126,9 @@ func BacaLembar(f *excelize.File, nama string, kolom []string) (Lembar, error) {
 			}
 			for _, k := range kolom {
 				i, ok := header[strings.ToLower(k)]
+				if !ok && slices.Contains(opsional, k) {
+					continue
+				}
 				if !ok {
 					return l, utils.ErrBadRequest(fmt.Sprintf("kolom %q tidak ada di lembar %s; pakai templat resmi", k, nama))
 				}

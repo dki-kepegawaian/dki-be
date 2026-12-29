@@ -22,6 +22,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	r.GET("", c.Daftar)
 	r.GET("/:id", c.Detail)
 	r.POST("", c.Tambah)
+	r.POST("/operator-massal", c.OperatorMassal)
 	r.PUT("/:id", c.Ubah)
 	r.PUT("/:id/password", c.ResetPassword)
 	r.DELETE("/:id", c.Nonaktifkan)

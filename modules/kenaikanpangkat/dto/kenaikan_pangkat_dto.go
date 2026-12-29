@@ -19,12 +19,30 @@ type (
 	// AjukanRequest (K2). Berkas: kode jenis -> id dokumen dari POST /api/kenaikan-pangkat/berkas.
 	AjukanRequest struct {
 		PendidikID string            `json:"pendidik_id" binding:"required,uuid"`
-		Berkas     map[string]string `json:"berkas" binding:"required,max=6,dive,keys,max=40,endkeys,uuid"`
+		Berkas     map[string]string `json:"berkas" binding:"required,max=30,dive,keys,max=40,endkeys,uuid"`
+		// Isian: kode -> nilai untuk persyaratan selain berkas.
+		Isian map[string]string `json:"isian" binding:"max=30,dive,keys,max=40,endkeys,max=500"`
+	}
+
+	// PengaturanRequest: masa kerja minimal di golongan dan isian formulir pengajuan.
+	PengaturanRequest struct {
+		TahunDiGolongan int             `json:"tahun_di_golongan" binding:"required,min=1,max=20"`
+		Persyaratan     []SyaratRequest `json:"persyaratan" binding:"required,min=1,max=30,dive"`
+	}
+
+	SyaratRequest struct {
+		// Kode kosong = persyaratan baru; server yang membuat kodenya.
+		Kode  string `json:"kode" binding:"max=40"`
+		Label string `json:"label" binding:"required,max=150"`
+		Tipe  string `json:"tipe" binding:"required,oneof=berkas teks angka tanggal"`
+		Wajib bool   `json:"wajib"`
 	}
 
 	// PerbaikiRequest: unggah ulang hanya berkas yang dinyatakan tidak valid (K6).
 	PerbaikiRequest struct {
-		Berkas map[string]string `json:"berkas" binding:"required,min=1,max=6,dive,keys,max=40,endkeys,uuid"`
+		Berkas map[string]string `json:"berkas" binding:"required,min=1,max=30,dive,keys,max=40,endkeys,uuid"`
+		// Isian opsional: bila dikirim, menggantikan seluruh isian lama.
+		Isian map[string]string `json:"isian" binding:"max=30,dive,keys,max=40,endkeys,max=500"`
 	}
 
 	// BatalkanRequest: operator menarik pengajuan sebelum lolos verifikasi Sudin.
@@ -39,7 +57,7 @@ type (
 
 	// VerifikasiRequest: penilaian per berkas (K3).
 	VerifikasiRequest struct {
-		Penilaian []persyaratan.Penilaian `json:"penilaian" binding:"required,min=1,max=6,dive"`
+		Penilaian []persyaratan.Penilaian `json:"penilaian" binding:"required,min=1,max=30,dive"`
 	}
 
 	// KirimBKDRequest (K4), multipart; satu surat pengantar untuk beberapa usulan.
@@ -96,6 +114,11 @@ type (
 		CreatedAt  time.Time `json:"created_at"`
 	}
 
+	IsianResponse struct {
+		entities.KPSyarat
+		Nilai string `json:"nilai"`
+	}
+
 	KenaikanPangkatResponse struct {
 		ID           string           `json:"id"`
 		Nomor        string           `json:"nomor"`
@@ -113,6 +136,7 @@ type (
 		JumlahBerkas     int                          `json:"jumlah_berkas"`
 		BerkasTidakValid int                          `json:"berkas_tidak_valid"`
 		Berkas           []persyaratan.BerkasResponse `json:"berkas,omitempty"`
+		Isian            []IsianResponse              `json:"isian,omitempty"`
 		DiverifikasiAt   *time.Time                   `json:"diverifikasi_at"`
 
 		NomorSuratPengantar string                      `json:"nomor_surat_pengantar"`
@@ -143,6 +167,7 @@ type (
 		GolonganBaru      string          `json:"golongan_baru"`
 		PengajuanNomor    *string         `json:"pengajuan_nomor"`
 		JumlahBerkasWajib int             `json:"jumlah_berkas_wajib"`
+		TahunDiGolongan   int             `json:"tahun_di_golongan"` // masa kerja minimal yang berlaku
 		// Kendala berisi alasan pengajuan belum bisa dibuat; kosong = bisa diajukan.
 		Kendala []string `json:"kendala"`
 		// Null bila tmt_golongan belum diisi di data induk (pengajuan ditolak sampai diisi).
@@ -220,7 +245,12 @@ func FromEntity(k entities.KenaikanPangkat) KenaikanPangkatResponse {
 		}
 	}
 	r.JumlahBerkas = len(k.Berkas)
-	r.Berkas = persyaratan.KeResponse(items, entities.KPBerkasWajib)
+	r.Berkas = persyaratan.KeResponse(items, entities.KPDaftarBerkas(k.Syarat(), false))
+	for _, s := range k.Syarat() {
+		if s.Tipe != entities.KPTipeBerkas {
+			r.Isian = append(r.Isian, IsianResponse{KPSyarat: s, Nilai: k.Isian[s.Kode]})
+		}
+	}
 	for _, h := range k.Riwayat {
 		item := RiwayatResponse{
 			DariStatus: h.DariStatus, KeStatus: h.KeStatus, Oleh: h.Oleh.String(),

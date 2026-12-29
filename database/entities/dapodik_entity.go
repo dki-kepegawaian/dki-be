@@ -25,6 +25,20 @@ const (
 	DapodikLampiranInfoTambahan = "info_tambahan"
 )
 
+// DapodikLayanan adalah satu jenis layanan di menu Dapodik. Lima layanan bawaan diisi migrasi;
+// staf Sudin bisa menambah layanan lain. Layanan nonaktif tidak bisa diajukan lagi.
+type DapodikLayanan struct {
+	Kode      string `gorm:"type:varchar(30);primaryKey" json:"kode"`
+	Label     string `gorm:"type:varchar(100);not null" json:"label"`
+	Deskripsi string `gorm:"type:varchar(300)" json:"deskripsi"`
+	Urutan    int    `gorm:"not null;default:100" json:"-"`
+	Aktif     bool   `gorm:"not null" json:"aktif"`
+
+	Timestamp
+}
+
+func (DapodikLayanan) TableName() string { return "dapodik_layanan" }
+
 // DapodikStatusFinal adalah status tiket yang tidak bisa diubah lagi.
 func DapodikStatusFinal(status string) bool {
 	return status == DapodikStatusSelesai || status == DapodikStatusDibatalkan
@@ -53,6 +67,7 @@ type DapodikTiket struct {
 
 	Sekolah    *Sekolah          `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"sekolah,omitempty"`
 	Pendidik   *Pendidik         `gorm:"foreignKey:PendidikID;constraint:OnDelete:RESTRICT" json:"pendidik,omitempty"`
+	Layanan    *DapodikLayanan   `gorm:"foreignKey:Jenis;references:Kode;constraint:-" json:"-"`
 	Pengaju    *User             `gorm:"foreignKey:DiajukanOleh" json:"-"`
 	Penyelesai *User             `gorm:"foreignKey:DiselesaikanOleh" json:"-"`
 	Lampiran   []DapodikLampiran `gorm:"foreignKey:TiketID" json:"lampiran,omitempty"`

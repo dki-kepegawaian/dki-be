@@ -47,10 +47,10 @@ var DaftarModul = []Modul{
 		Final: []string{"disetujui", "ditolak", "dibatalkan"}, Perbaikan: []string{"perlu_perbaikan"}, Fisik: []string{"menunggu_surat_fisik"},
 		Tugas: []Tugas{
 			{"diajukan", staf, "Periksa berkas digital", KategoriPerluTindakan, 2},
-			{"menunggu_surat_fisik", staf, "Terima surat fisik & nota dinas", KategoriMenungguFisik, 3},
+			{"menunggu_surat_fisik", staf, "Terima surat fisik", KategoriMenungguFisik, 3},
 			{"diproses_sudin", staf, "Catat keputusan pejabat", KategoriMenungguTTD, 5},
 			{"perlu_perbaikan", operator, "Unggah ulang berkas sesuai catatan Sudin", KategoriPerluTindakan, 3},
-			{"menunggu_surat_fisik", operator, "Antar surat fisik & nota dinas ke Sudin", KategoriMenungguFisik, 3},
+			{"menunggu_surat_fisik", operator, "Antar surat fisik ke Sudin", KategoriMenungguFisik, 3},
 		},
 	},
 	{
@@ -79,7 +79,7 @@ var DaftarModul = []Modul{
 			{"pemeriksaan", staf, "Pemeriksaan & rekomendasi hukuman", KategoriPerluTindakan, 10},
 			{"sanksi_ditetapkan", staf, "Catat keputusan & sampaikan", KategoriPerluTindakan, 5},
 			{"tindak_lanjut", staf, "Pantau tindak lanjut & tutup kasus", KategoriPerluTindakan, 10},
-			{"perlu_kelengkapan", operator, "Lengkapi laporan kasus", KategoriPerluTindakan, 5},
+			{"perlu_kelengkapan", staf, "Lengkapi laporan kasus", KategoriPerluTindakan, 5},
 			{"menunggu_keputusan", pimpinan, "Tetapkan keputusan", KategoriPerluTindakan, 5},
 		},
 	},

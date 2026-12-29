@@ -17,6 +17,8 @@ import (
 
 type SuratController interface {
 	Jenis(ctx *gin.Context)
+	TambahJenis(ctx *gin.Context)
+	UbahJenis(ctx *gin.Context)
 	Daftar(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Pratinjau(ctx *gin.Context)
@@ -38,7 +40,38 @@ func NewSuratController(s service.SuratService) SuratController {
 }
 
 func (c *suratController) Jenis(ctx *gin.Context) {
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil jenis surat", c.service.Jenis()))
+	res, err := c.service.Jenis(ctx.Request.Context())
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengambil jenis surat", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil jenis surat", res))
+}
+
+func (c *suratController) TambahJenis(ctx *gin.Context) {
+	var req dto.JenisRequest
+	if !utils.Bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.TambahJenis(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal menambah jenis surat", err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("jenis surat ditambahkan", res))
+}
+
+func (c *suratController) UbahJenis(ctx *gin.Context) {
+	var req dto.JenisRequest
+	if !utils.Bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.UbahJenis(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("kode"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengubah jenis surat", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("jenis surat tersimpan", res))
 }
 
 func (c *suratController) Daftar(ctx *gin.Context) {

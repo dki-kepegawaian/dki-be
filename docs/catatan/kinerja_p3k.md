@@ -37,6 +37,8 @@ Pimpinan dan admin hanya membaca. Data di luar scope menghasilkan 404. PDF diund
 
 ## Logbook harian
 
+**Disembunyikan sejak Desember 2026** lewat `LOGBOOK_AKTIF` di `dki-fe/src/features/kinerja-p3k/api/logbook.ts`: tombolnya hilang dan halamannya 404. API dan datanya tetap ada; ubah nilainya ke `true` untuk menampilkan lagi.
+
 Berdiri sendiri di bawah `/api/kinerja-p3k/logbook` dan tidak memengaruhi nilai BerAKHLAK per semester. Alur: operator mencatat (`draf`) → mengajukan sebulan sekaligus (`diajukan`) → staf Sudin menilai (`terverifikasi`) atau mengembalikan (`perlu_perbaikan`). Menyimpan perbaikan mengubah status ke `draf`, lalu diajukan ulang.
 
 Asumsi yang menunggu konfirmasi:

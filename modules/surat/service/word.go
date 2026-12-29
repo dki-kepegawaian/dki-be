@@ -64,11 +64,17 @@ func renderWord(s entities.Surat) ([]byte, error) {
 	paragraf(&b, "Nomor: "+i.Nomor, jarak(0, 240)+tengah, biasa, 22)
 	paragraf(&b, "Perihal: "+i.Perihal, jarak(0, 120), biasa, 22)
 	paragraf(&b, i.Pembuka, jarak(0, 120)+rata, biasa, 22)
-	for _, r := range i.Baris {
-		// Indentasi gantung: nilai yang panjang turun sejajar di bawah nilainya, bukan di bawah label.
-		paragraf(&b, r[0]+"\t:\t"+r[1],
-			`<w:tabs><w:tab w:val="left" w:pos="2835"/><w:tab w:val="left" w:pos="3062"/></w:tabs>`+jarak(0, 40)+`<w:ind w:left="3062" w:hanging="2495"/>`,
-			biasa, 22)
+	for n, baris := range i.Pegawai {
+		for k, r := range baris {
+			sebelum := 0
+			if n > 0 && k == 0 {
+				sebelum = 160
+			}
+			// Indentasi gantung: nilai yang panjang turun sejajar di bawah nilainya, bukan di bawah label.
+			paragraf(&b, r[0]+"\t:\t"+r[1],
+				`<w:tabs><w:tab w:val="left" w:pos="2835"/><w:tab w:val="left" w:pos="3062"/></w:tabs>`+jarak(sebelum, 40)+`<w:ind w:left="3062" w:hanging="2495"/>`,
+				biasa, 22)
+		}
 	}
 	if i.Keterangan != "" {
 		paragraf(&b, i.Keterangan, jarak(160, 0)+rata, biasa, 22)

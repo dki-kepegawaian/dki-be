@@ -17,15 +17,56 @@ const (
 	KPStatusDibatalkan     = "dibatalkan"
 )
 
-// KPBerkasWajib adalah 6 berkas persyaratan kenaikan pangkat (Figma K2).
-var KPBerkasWajib = []JenisBerkas{
-	{"sk_pangkat_terakhir", "SK pangkat terakhir", "Persyaratan"},
-	{"skp_2_tahun", "SKP 2 tahun terakhir", "Persyaratan"},
-	{"pak", "PAK (Penetapan Angka Kredit)", "Persyaratan"},
-	{"ijazah_transkrip", "Ijazah & transkrip terakhir", "Persyaratan"},
-	{"sertifikat_pendidik", "Sertifikat pendidik atau surat keterangan belum bersertifikat pendidik", "Persyaratan"},
-	{"pengantar_kepsek", "Surat pengantar kepala sekolah", "Persyaratan"},
+const (
+	KPTipeBerkas  = "berkas"
+	KPTipeTeks    = "teks"
+	KPTipeAngka   = "angka"
+	KPTipeTanggal = "tanggal"
+)
+
+// KPSyarat adalah satu isian formulir kenaikan pangkat yang diatur Sudin.
+type KPSyarat struct {
+	Kode  string `json:"kode"`
+	Label string `json:"label"`
+	Tipe  string `json:"tipe"`
+	Wajib bool   `json:"wajib"`
 }
+
+// KPSyaratBawaan dipakai selama Sudin belum mengubah pengaturan (6 berkas, Figma K2),
+// dan oleh pengajuan yang dibuat sebelum persyaratan bisa diatur.
+var KPSyaratBawaan = []KPSyarat{
+	{"sk_pangkat_terakhir", "SK pangkat terakhir", KPTipeBerkas, true},
+	{"skp_2_tahun", "SKP 2 tahun terakhir", KPTipeBerkas, true},
+	{"pak", "PAK (Penetapan Angka Kredit)", KPTipeBerkas, true},
+	{"ijazah_transkrip", "Ijazah & transkrip terakhir", KPTipeBerkas, true},
+	{"sertifikat_pendidik", "Sertifikat pendidik atau surat keterangan belum bersertifikat pendidik", KPTipeBerkas, true},
+	{"pengantar_kepsek", "Surat pengantar kepala sekolah", KPTipeBerkas, true},
+}
+
+// KPTahunBawaan adalah masa kerja minimal di golongan sekarang sebelum diatur Sudin (K1).
+const KPTahunBawaan = 4
+
+// KPDaftarBerkas mengambil persyaratan yang berupa berkas.
+func KPDaftarBerkas(syarat []KPSyarat, hanyaWajib bool) []JenisBerkas {
+	var out []JenisBerkas
+	for _, s := range syarat {
+		if s.Tipe == KPTipeBerkas && (s.Wajib || !hanyaWajib) {
+			out = append(out, JenisBerkas{s.Kode, s.Label, "Persyaratan"})
+		}
+	}
+	return out
+}
+
+// KenaikanPangkatPengaturan hanya punya satu baris (id 1).
+type KenaikanPangkatPengaturan struct {
+	ID              int        `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	TahunDiGolongan int        `gorm:"not null" json:"tahun_di_golongan"`
+	Persyaratan     []KPSyarat `gorm:"type:jsonb;serializer:json;not null" json:"persyaratan"`
+	DiubahOleh      uuid.UUID  `gorm:"type:uuid;not null" json:"-"`
+	UpdatedAt       time.Time  `gorm:"type:timestamp with time zone" json:"-"`
+}
+
+func (KenaikanPangkatPengaturan) TableName() string { return "kenaikan_pangkat_pengaturan" }
 
 // PangkatPNS memetakan golongan ruang PNS ke nama pangkat, urut dari terendah.
 var PangkatPNS = []struct{ Golongan, Pangkat string }{
@@ -48,6 +89,11 @@ type KenaikanPangkat struct {
 	PangkatBaru  string    `gorm:"type:varchar(50);not null" json:"pangkat_baru"`
 	GolonganBaru string    `gorm:"type:varchar(10);not null" json:"golongan_baru"`
 	Status       string    `gorm:"type:varchar(30);not null;index" json:"status"`
+
+	// Persyaratan yang berlaku saat diajukan, supaya perubahan pengaturan tidak mengubah pengajuan
+	// berjalan; null = KPSyaratBawaan. Isian: kode -> nilai untuk persyaratan selain berkas.
+	Persyaratan []KPSyarat        `gorm:"type:jsonb;serializer:json" json:"persyaratan"`
+	Isian       map[string]string `gorm:"type:jsonb;serializer:json" json:"isian"`
 
 	// K3: verifikasi berkas
 	DiverifikasiOleh *uuid.UUID `gorm:"type:uuid" json:"diverifikasi_oleh"`
@@ -81,6 +127,14 @@ type KenaikanPangkat struct {
 }
 
 func (KenaikanPangkat) TableName() string { return "kenaikan_pangkat" }
+
+// Syarat mengembalikan persyaratan yang berlaku untuk pengajuan ini.
+func (k KenaikanPangkat) Syarat() []KPSyarat {
+	if len(k.Persyaratan) == 0 {
+		return KPSyaratBawaan
+	}
+	return k.Persyaratan
+}
 
 func (k *KenaikanPangkat) BeforeCreate(_ *gorm.DB) error {
 	if k.ID == uuid.Nil {

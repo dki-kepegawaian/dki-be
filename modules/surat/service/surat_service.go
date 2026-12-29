@@ -28,7 +28,10 @@ const KodeKlasifikasi = "PK.01.02"
 const MaksUkuranPindai = 5 << 20
 
 type SuratService interface {
-	Jenis() []dto.JenisResponse
+	// Jenis mengembalikan jenis bawaan lalu jenis buatan Sudin (termasuk yang nonaktif).
+	Jenis(ctx context.Context) ([]dto.JenisResponse, error)
+	TambahJenis(ctx context.Context, actor entities.User, req dto.JenisRequest) (dto.JenisResponse, error)
+	UbahJenis(ctx context.Context, actor entities.User, kode string, req dto.JenisRequest) (dto.JenisResponse, error)
 	Buat(ctx context.Context, actor entities.User, req dto.BuatRequest) (dto.SuratResponse, error)
 	Ubah(ctx context.Context, actor entities.User, id string, req dto.UbahRequest) (dto.SuratResponse, error)
 	// Pratinjau merender PDF dari isian saat ini tanpa menyimpannya.
@@ -112,15 +115,6 @@ func nomorBentrok(err error) error {
 	return err
 }
 
-func (s *suratService) Jenis() []dto.JenisResponse {
-	out := make([]dto.JenisResponse, 0, len(urutanJenis))
-	for _, k := range urutanJenis {
-		t := templates[k]
-		out = append(out, dto.JenisResponse{Kode: k, Label: t.Label, Deskripsi: t.Deskripsi})
-	}
-	return out
-}
-
 func (s *suratService) Buat(ctx context.Context, actor entities.User, req dto.BuatRequest) (dto.SuratResponse, error) {
 	tanggal, _ := time.Parse(dto.TglFormat, req.TanggalSurat) // format sudah divalidasi binding
 	perihal := strings.TrimSpace(req.Perihal)
@@ -128,8 +122,16 @@ func (s *suratService) Buat(ctx context.Context, actor entities.User, req dto.Bu
 		return dto.SuratResponse{}, utils.ErrBadRequest("perihal wajib diisi")
 	}
 
+	banyak, err := s.jenisTersedia(ctx, req.Jenis)
+	if err != nil {
+		return dto.SuratResponse{}, err
+	}
+	if !banyak && len(req.PendidikLain) > 0 {
+		return dto.SuratResponse{}, utils.ErrBadRequest("jenis surat ini hanya untuk satu pendidik")
+	}
+
 	var id uuid.UUID
-	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err = s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -148,6 +150,9 @@ func (s *suratService) Buat(ctx context.Context, actor entities.User, req dto.Bu
 		}
 		if err := s.repo.Create(ctx, tx, &sr); err != nil {
 			return nomorBentrok(err)
+		}
+		if err := s.simpanPendidikLain(ctx, tx, actor, sr, req.PendidikLain); err != nil {
+			return err
 		}
 		if err := s.repo.AddRiwayat(ctx, tx, &entities.SuratRiwayat{SuratID: sr.ID, KeStatus: sr.Status, Oleh: actor.ID}); err != nil {
 			return err
@@ -286,26 +291,47 @@ func (s *suratService) TetapkanFinal(ctx context.Context, actor entities.User, i
 		if sr.Jenis == entities.SuratJenisTunjangan {
 			kategori = entities.ArsipKategoriTunjangan
 		}
-		tgl := sr.TanggalSurat
-		if err := arsipkan.Otomatis(tx, arsipkan.Data{
-			PendidikID: sr.PendidikID, SekolahID: sr.SekolahID, Kategori: kategori,
-			JenisDokumen: templates[sr.Jenis].Label, Nomor: sr.Nomor, TanggalDokumen: &tgl,
-			DokumenID: doc.ID, SumberModul: "surat", SumberID: sr.ID, Oleh: actor.ID,
-		}); err != nil {
+		label := templateDari(sr).Label
+		if err := s.arsipkanFinal(ctx, tx, actor, sr, *sr.Pendidik, sr.SekolahID, kategori, label, doc.ID); err != nil {
 			return err
 		}
-		operator, err := s.repo.OperatorSekolah(ctx, tx, sr.SekolahID)
-		if err != nil {
-			return err
+		// Tiap pendidik punya salinan berkas sendiri: arsip ikut pindah sekolah bersama berkasnya,
+		// jadi berkas bersama akan hilang dari sekolah rekan sesuratnya.
+		for _, l := range sr.PendidikLain {
+			salinan, err := s.dokumen.Simpan(ctx, tx, req.Berkas, &l.Pendidik.SekolahID, actor.ID)
+			if err != nil {
+				return err
+			}
+			simpan(&salinan)
+			if err := s.arsipkanFinal(ctx, tx, actor, sr, *l.Pendidik, l.Pendidik.SekolahID, kategori, label, salinan.ID); err != nil {
+				return err
+			}
 		}
-		return s.notifikasi.Kirim(ctx, tx, operator, "Surat final",
-			fmt.Sprintf("%s · %s %s sudah final. Surat asli akan diserahkan Sudin.", sr.Nomor, templates[sr.Jenis].Label, sr.Pendidik.Nama),
-			"/api/dokumen/"+doc.ID.String())
+		return nil
 	})
 	if err != nil {
 		return dto.SuratResponse{}, err
 	}
 	return s.Detail(ctx, actor, id)
+}
+
+// arsipkanFinal mengarsipkan surat final untuk satu pendidik dan memberi tahu sekolahnya.
+func (s *suratService) arsipkanFinal(ctx context.Context, tx *gorm.DB, actor entities.User, sr entities.Surat, p entities.Pendidik, sekolahID uuid.UUID, kategori, label string, dokumenID uuid.UUID) error {
+	tgl := sr.TanggalSurat
+	if err := arsipkan.Otomatis(tx, arsipkan.Data{
+		PendidikID: p.ID, SekolahID: sekolahID, Kategori: kategori,
+		JenisDokumen: label, Nomor: sr.Nomor, TanggalDokumen: &tgl,
+		DokumenID: dokumenID, SumberModul: "surat", SumberID: sr.ID, Oleh: actor.ID,
+	}); err != nil {
+		return err
+	}
+	operator, err := s.repo.OperatorSekolah(ctx, tx, sekolahID)
+	if err != nil {
+		return err
+	}
+	return s.notifikasi.Kirim(ctx, tx, operator, "Surat final",
+		fmt.Sprintf("%s · %s %s sudah final. Surat asli akan diserahkan Sudin.", sr.Nomor, label, p.Nama),
+		"/api/dokumen/"+dokumenID.String())
 }
 
 func (s *suratService) Batalkan(ctx context.Context, actor entities.User, id string, req dto.BatalRequest) (dto.SuratResponse, error) {
@@ -381,7 +407,7 @@ func respons(sr entities.Surat) dto.SuratResponse {
 	if sr.Sekolah != nil {
 		sudin = sr.Sekolah.Sudin
 	}
-	return dto.FromEntity(sr, templates[sr.Jenis].Label, kop(sudin), penandaTangan(sudin))
+	return dto.FromEntity(sr, templateDari(sr).Label, kop(sudin), penandaTangan(sudin))
 }
 
 func tautan(id uuid.UUID) string { return "/surat/" + id.String() }

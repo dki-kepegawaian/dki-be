@@ -106,6 +106,10 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 			return err
 		}
 
+		if !bolehCuti(p.StatusKepegawaian) {
+			return utils.ErrBadRequest("pengajuan cuti di Teralur hanya untuk KKI dan PPPK paruh waktu")
+		}
+
 		if req.Jenis == entities.CutiJenisTahunan {
 			if mulai.Year() != selesai.Year() {
 				return utils.ErrBadRequest("cuti tahunan tidak boleh melewati pergantian tahun; ajukan terpisah per tahun")
@@ -167,6 +171,22 @@ func (s *cutiService) Ajukan(ctx context.Context, actor entities.User, req dto.A
 		return dto.CutiResponse{}, err
 	}
 	return s.Detail(ctx, actor, id.String())
+}
+
+// bolehCuti: hanya KKI dan PPPK paruh waktu yang cutinya diurus lewat Teralur.
+func bolehCuti(status string) bool {
+	return status == entities.StatusKepegawaianKKI || status == entities.StatusKepegawaianPPPKPW
+}
+
+// perluNotaDinas: cuti sakit cukup dengan surat permohonan asli.
+func perluNotaDinas(jenis string) bool { return jenis != entities.CutiJenisSakit }
+
+// dokumenFisik menyebut berkas kertas yang diantar sekolah ke Sudin.
+func dokumenFisik(jenis string) string {
+	if perluNotaDinas(jenis) {
+		return "surat permohonan asli dan nota dinas"
+	}
+	return "surat permohonan asli"
 }
 
 // simpanSuratDokter melampirkan surat keterangan dokter; boleh kosong, dan hanya untuk cuti sakit.
@@ -250,7 +270,7 @@ func (s *cutiService) Periksa(ctx context.Context, actor entities.User, id strin
 		c.DiperiksaOleh, c.DiperiksaAt = &actor.ID, &now
 
 		ke, judul, pesan := entities.CutiStatusMenungguSuratFisik, "Berkas cuti lengkap",
-			fmt.Sprintf("%s · Antar surat permohonan asli dan nota dinas ke Sudin dalam 3 hari kerja.", c.Nomor)
+			fmt.Sprintf("%s · Antar %s ke Sudin dalam 3 hari kerja.", c.Nomor, dokumenFisik(c.Jenis))
 		if !ok {
 			ke, judul, pesan = entities.CutiStatusPerluPerbaikan, "Berkas cuti perlu perbaikan",
 				fmt.Sprintf("%s · %s", c.Nomor, catatan)
@@ -342,9 +362,7 @@ func (s *cutiService) Batalkan(ctx context.Context, actor entities.User, id stri
 }
 
 func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User, req dto.TerimaSuratFisikRequest) (dto.TerimaSuratFisikResponse, error) {
-	if !*req.NotaDinasAda {
-		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("pengajuan tidak dapat ditandai diterima tanpa nota dinas kecamatan")
-	}
+	notaAda := req.NotaDinasAda != nil && *req.NotaDinasAda
 	tanggal, _ := time.Parse(tglFormat, req.TanggalDiterima)
 	if tanggal.After(helpers.HariIni()) {
 		return dto.TerimaSuratFisikResponse{}, utils.ErrBadRequest("tanggal diterima tidak boleh di masa depan")
@@ -383,7 +401,13 @@ func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User,
 			}
 			c.SuratFisikDiterimaTanggal = &tanggal
 			c.SuratFisikPenerimaID = &penerima
-			c.NotaDinasAda = req.NotaDinasAda
+			c.NotaDinasAda = nil
+			if perluNotaDinas(c.Jenis) {
+				if !notaAda {
+					return utils.ErrBadRequest(c.Nomor + " tidak dapat ditandai diterima tanpa nota dinas kecamatan")
+				}
+				c.NotaDinasAda = &notaAda
+			}
 			c.CatatanPenerimaan = strings.TrimSpace(req.Catatan)
 			if err := s.catatTransisi(ctx, tx, actor, &c, entities.CutiStatusDiprosesSudin, "cuti.terima_surat_fisik", c.CatatanPenerimaan); err != nil {
 				return err
@@ -393,7 +417,7 @@ func (s *cutiService) TerimaSuratFisik(ctx context.Context, actor entities.User,
 				return err
 			}
 			if err := s.notifikasi.Kirim(ctx, tx, operator, "Surat fisik cuti diterima",
-				fmt.Sprintf("%s · Surat asli dan nota dinas diterima Sudin, menunggu tanda tangan pejabat.", c.Nomor), tautan(c.ID)); err != nil {
+				fmt.Sprintf("%s · Sudin sudah menerima %s, menunggu tanda tangan pejabat.", c.Nomor, dokumenFisik(c.Jenis)), tautan(c.ID)); err != nil {
 				return err
 			}
 			diterima = append(diterima, c.Nomor)

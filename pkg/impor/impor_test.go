@@ -46,6 +46,26 @@ func buku(t *testing.T, isi func(sw *excelize.StreamWriter)) *excelize.File {
 	return out
 }
 
+func TestKolomOpsionalBolehTidakAda(t *testing.T) {
+	f := buku(t, func(sw *excelize.StreamWriter) {
+		_ = sw.SetRow("A2", []any{"20101045", "SMP Negeri 45", "SMP", "Kebon Jeruk"})
+	})
+	kolom := append(append([]string{}, kolomUji...), "Kategori")
+	if _, err := BacaLembar(f, lembarUji, kolom); err == nil {
+		t.Error("kolom wajib yang hilang harus ditolak")
+	}
+	l, err := BacaLembar(f, lembarUji, kolom, "Kategori")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := l.Sel(l.Baris[0], "Kategori"); v != "" {
+		t.Errorf("Kategori = %q, mau kosong", v)
+	}
+	if v := l.Isian(0, kolom)["npsn"]; v != "20101045" {
+		t.Errorf("npsn = %q", v)
+	}
+}
+
 func TestBacaLembarBiasa(t *testing.T) {
 	f := buku(t, func(sw *excelize.StreamWriter) {
 		_ = sw.SetRow("A2", []any{"20101045", " SMP Negeri 45 ", "SMP", "Kebon Jeruk"})

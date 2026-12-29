@@ -22,6 +22,10 @@ type DapodikRepository interface {
 	GetDetail(ctx context.Context, actor entities.User, id string) (entities.DapodikTiket, error)
 	List(ctx context.Context, actor entities.User, f dto.Filter) ([]entities.DapodikTiket, int64, error)
 	Ringkasan(ctx context.Context, actor entities.User) (map[string]int64, error)
+	Layanan(ctx context.Context) ([]entities.DapodikLayanan, error)
+	GetLayanan(ctx context.Context, tx *gorm.DB, kode string) (entities.DapodikLayanan, error)
+	CreateLayanan(ctx context.Context, tx *gorm.DB, l *entities.DapodikLayanan) error
+	UpdateLayanan(ctx context.Context, tx *gorm.DB, l *entities.DapodikLayanan) error
 	GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Pendidik, error)
 	StafSudinSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
 	OperatorSekolah(ctx context.Context, tx *gorm.DB, sekolahID uuid.UUID) ([]uuid.UUID, error)
@@ -78,7 +82,7 @@ func (r *dapodikRepository) GetDetail(ctx context.Context, actor entities.User, 
 	}
 	err := r.db.WithContext(ctx).
 		Scopes(akses.Scope(actor, "dapodik_tiket.sekolah_id")).
-		Preload("Sekolah").Preload("Pendidik").Preload("Pengaju").Preload("Penyelesai").
+		Preload("Sekolah").Preload("Pendidik").Preload("Layanan").Preload("Pengaju").Preload("Penyelesai").
 		Preload("Lampiran", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("Lampiran.Dokumen").
 		Preload("Riwayat", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
@@ -114,7 +118,7 @@ func (r *dapodikRepository) List(ctx context.Context, actor entities.User, f dto
 		order = "dapodik_tiket.tenggat ASC, dapodik_tiket.created_at ASC"
 	}
 	var items []entities.DapodikTiket
-	err := q.Preload("Sekolah").Preload("Pendidik").
+	err := q.Preload("Sekolah").Preload("Pendidik").Preload("Layanan").
 		Order(order).Offset(f.Offset).Limit(f.Limit).Find(&items).Error
 	return items, total, err
 }
@@ -138,6 +142,26 @@ func (r *dapodikRepository) Ringkasan(ctx context.Context, actor entities.User) 
 		out[row.Status] = row.Jumlah
 	}
 	return out, nil
+}
+
+func (r *dapodikRepository) Layanan(ctx context.Context) ([]entities.DapodikLayanan, error) {
+	var items []entities.DapodikLayanan
+	err := r.db.WithContext(ctx).Order("urutan, created_at, kode").Find(&items).Error
+	return items, err
+}
+
+func (r *dapodikRepository) GetLayanan(ctx context.Context, tx *gorm.DB, kode string) (entities.DapodikLayanan, error) {
+	var l entities.DapodikLayanan
+	err := r.tx(tx).WithContext(ctx).Take(&l, "kode = ?", kode).Error
+	return l, err
+}
+
+func (r *dapodikRepository) CreateLayanan(ctx context.Context, tx *gorm.DB, l *entities.DapodikLayanan) error {
+	return r.tx(tx).WithContext(ctx).Create(l).Error
+}
+
+func (r *dapodikRepository) UpdateLayanan(ctx context.Context, tx *gorm.DB, l *entities.DapodikLayanan) error {
+	return r.tx(tx).WithContext(ctx).Save(l).Error
 }
 
 func (r *dapodikRepository) GetPendidik(ctx context.Context, tx *gorm.DB, actor entities.User, id string) (entities.Pendidik, error) {

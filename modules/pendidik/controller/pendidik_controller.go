@@ -51,6 +51,7 @@ func (c *pendidikController) Daftar(ctx *gin.Context) {
 		Search:            p.Search,
 		SekolahID:         ctx.Query("sekolah_id"),
 		StatusKepegawaian: ctx.Query("status_kepegawaian"),
+		Kategori:          ctx.Query("kategori"),
 		Offset:            p.GetOffset(),
 		Limit:             p.GetLimit(),
 	})

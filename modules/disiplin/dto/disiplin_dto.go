@@ -125,16 +125,6 @@ type (
 		Catatan string `json:"catatan" binding:"max=2000"`
 	}
 
-	BukaStatusRequest struct {
-		Pin string `json:"pin" binding:"required,len=6"`
-	}
-
-	ResetPinResponse struct {
-		ID    string `json:"id"`
-		Nomor string `json:"nomor"`
-		Pin   string `json:"pin"`
-	}
-
 	Filter struct {
 		Status    []string
 		SekolahID string
@@ -143,10 +133,8 @@ type (
 		// Tenggat: dekat, lewat, atau lewat_5; service mengubahnya menjadi rentang tanggal di bawah.
 		Tenggat                    string
 		TenggatDari, TenggatSampai *time.Time
-		// HanyaNomor: Search tidak mencocokkan nama atau NIP (daftar terkunci milik sekolah).
-		HanyaNomor bool
-		Offset     int
-		Limit      int
+		Offset                     int
+		Limit                      int
 	}
 )
 
@@ -255,16 +243,12 @@ type (
 		CreatedAt  time.Time `json:"created_at"`
 	}
 
-	// DisiplinResponse. Bagian internal (pemeriksaan, rekomendasi, keputusan pimpinan,
-	// tindak lanjut, checklist verifikasi, riwayat hukuman, berkas internal) dikosongkan
-	// untuk operator sekolah.
+	// DisiplinResponse hanya untuk Sudin (staf, pimpinan, admin).
 	DisiplinResponse struct {
 		ID                    string                       `json:"id"`
 		Nomor                 string                       `json:"nomor"`
 		Status                string                       `json:"status"`
 		Tahap                 string                       `json:"tahap"`
-		Terkunci              bool                         `json:"terkunci,omitempty"`
-		Pin                   string                       `json:"pin,omitempty"`
 		Tenggat               *string                      `json:"tenggat"`
 		JenisPelanggaran      string                       `json:"jenis_pelanggaran"`
 		JenisPelanggaranLabel string                       `json:"jenis_pelanggaran_label"`
@@ -305,9 +289,7 @@ type (
 
 // Pilihan tampilan DTO.
 type Tampilan struct {
-	Internal      bool // staf Sudin, pimpinan, admin
 	SembunyikanID bool // daftar untuk pimpinan: identitas guru hanya di halaman kasus (B1)
-	Terkunci      bool // operator sekolah sebelum membuka status dengan PIN
 	Detail        bool
 }
 
@@ -345,7 +327,7 @@ func Tahap(d entities.Disiplin) string {
 	case entities.DisiplinStatusRegistrasi:
 		return "Verifikasi awal"
 	case entities.DisiplinStatusPerluKelengkapan:
-		return "Menunggu kelengkapan sekolah"
+		return "Menunggu kelengkapan"
 	case entities.DisiplinStatusPemeriksaan:
 		if punyaBerkas(d, entities.DisiplinBerkasBAP) {
 			return "Rekomendasi hukuman"
@@ -372,30 +354,8 @@ func BerkasURL(disiplinID, dokumenID string) string {
 	return "/api/disiplin/" + disiplinID + "/dokumen/" + dokumenID
 }
 
-// riwayatUntukSekolah: catatan transisi yang memang ditujukan ke sekolah.
-var riwayatUntukSekolah = map[string]bool{
-	entities.DisiplinStatusRegistrasi:       true,
-	entities.DisiplinStatusPerluKelengkapan: true,
-	entities.DisiplinStatusTidakDilanjutkan: true,
-}
-
 func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disiplin) DisiplinResponse {
 	id := d.ID.String()
-	if t.Terkunci {
-		r := DisiplinResponse{
-			ID:        id,
-			Nomor:     d.Nomor,
-			Status:    entities.DisiplinStatusTerkunci,
-			Tahap:     "••••••",
-			Terkunci:  true,
-			CreatedAt: d.CreatedAt,
-			UpdatedAt: d.UpdatedAt,
-		}
-		if s := d.Sekolah; s != nil {
-			r.Sekolah = &SekolahRingkas{ID: s.ID.String(), NPSN: s.NPSN, Nama: s.Nama}
-		}
-		return r
-	}
 	r := DisiplinResponse{
 		ID:                    id,
 		Nomor:                 d.Nomor,
@@ -419,7 +379,7 @@ func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disip
 	if s := d.Sekolah; s != nil {
 		r.Sekolah = &SekolahRingkas{ID: s.ID.String(), NPSN: s.NPSN, Nama: s.Nama}
 	}
-	// Tingkat/jenis hukuman hanya terisi setelah pimpinan menetapkan (DS6); sekolah diberi tahu.
+	// Tingkat/jenis hukuman hanya terisi setelah pimpinan menetapkan (DS6).
 	if d.JenisHukuman != "" {
 		r.Hukuman = &HukumanResponse{
 			Tingkat: d.Tingkat, JenisHukuman: d.JenisHukuman, JenisLabel: KatalogHukuman[d.JenisHukuman].Label,
@@ -440,16 +400,14 @@ func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disip
 	r.PelaksanaanAt = d.PelaksanaanAt
 	r.PetugasSudin = kontak(d.Verifikator, true)
 
-	if t.Internal {
-		for _, b := range d.Berkas {
-			if b.Dokumen == nil {
-				continue
-			}
-			r.Berkas = append(r.Berkas, BerkasResponse{
-				ID: b.DokumenID.String(), Jenis: b.Jenis, NamaAsli: b.Dokumen.NamaAsli, MimeType: b.Dokumen.MimeType,
-				Ukuran: b.Dokumen.Ukuran, URL: BerkasURL(id, b.DokumenID.String()), CreatedAt: b.CreatedAt,
-			})
+	for _, b := range d.Berkas {
+		if b.Dokumen == nil {
+			continue
 		}
+		r.Berkas = append(r.Berkas, BerkasResponse{
+			ID: b.DokumenID.String(), Jenis: b.Jenis, NamaAsli: b.Dokumen.NamaAsli, MimeType: b.Dokumen.MimeType,
+			Ukuran: b.Dokumen.Ukuran, URL: BerkasURL(id, b.DokumenID.String()), CreatedAt: b.CreatedAt,
+		})
 	}
 
 	if d.KeputusanVerifikasi != "" {
@@ -457,57 +415,48 @@ func FromEntity(d entities.Disiplin, t Tampilan, riwayatHukuman []entities.Disip
 			Keputusan: d.KeputusanVerifikasi, BatasKelengkapan: tgl(d.BatasKelengkapan),
 			Oleh: kontak(d.Verifikator, false), At: d.DiverifikasiAt,
 		}
-		if t.Internal || d.KeputusanVerifikasi != "layak" {
-			v.Catatan = d.CatatanVerifikasi
-		}
-		if t.Internal {
-			v.IdentitasSesuai, v.KronologiJelas, v.BuktiMemadai, v.DalamKewenangan =
-				d.CekIdentitas, d.CekKronologi, d.CekBukti, d.CekKewenangan
-		}
+		v.Catatan = d.CatatanVerifikasi
+		v.IdentitasSesuai, v.KronologiJelas, v.BuktiMemadai, v.DalamKewenangan =
+			d.CekIdentitas, d.CekKronologi, d.CekBukti, d.CekKewenangan
 		r.Verifikasi = v
 	}
 
-	if t.Internal {
-		if d.NomorSuratPanggilan != "" {
-			r.Pemeriksaan = &PemeriksaanResponse{
-				NomorSuratPanggilan: d.NomorSuratPanggilan, WaktuPemeriksaan: d.WaktuPemeriksaan,
-				RingkasanPemeriksaan: d.RingkasanPemeriksaan,
-			}
+	if d.NomorSuratPanggilan != "" {
+		r.Pemeriksaan = &PemeriksaanResponse{
+			NomorSuratPanggilan: d.NomorSuratPanggilan, WaktuPemeriksaan: d.WaktuPemeriksaan,
+			RingkasanPemeriksaan: d.RingkasanPemeriksaan,
 		}
-		if d.RekomJenis != "" {
-			r.Rekomendasi = &RekomendasiResponse{
-				RingkasanFakta: d.RingkasanFakta, DugaanTerbukti: d.DugaanTerbukti, DasarHukum: d.DasarHukum,
-				Tingkat: d.RekomTingkat, JenisHukuman: d.RekomJenis, JenisLabel: KatalogHukuman[d.RekomJenis].Label,
-				Justifikasi: d.Justifikasi, Oleh: kontak(d.Perekomendasi, false), At: d.DirekomendasikanAt,
-			}
+	}
+	if d.RekomJenis != "" {
+		r.Rekomendasi = &RekomendasiResponse{
+			RingkasanFakta: d.RingkasanFakta, DugaanTerbukti: d.DugaanTerbukti, DasarHukum: d.DasarHukum,
+			Tingkat: d.RekomTingkat, JenisHukuman: d.RekomJenis, JenisLabel: KatalogHukuman[d.RekomJenis].Label,
+			Justifikasi: d.Justifikasi, Oleh: kontak(d.Perekomendasi, false), At: d.DirekomendasikanAt,
 		}
-		if d.KeputusanPimpinan != "" {
-			r.KeputusanPimpinan = &KeputusanPimpinanResponse{
-				Keputusan: d.KeputusanPimpinan, Catatan: d.CatatanPimpinan,
-				Oleh: kontak(d.Pemutus, false), At: d.DiputuskanAt,
-			}
+	}
+	if d.KeputusanPimpinan != "" {
+		r.KeputusanPimpinan = &KeputusanPimpinanResponse{
+			Keputusan: d.KeputusanPimpinan, Catatan: d.CatatanPimpinan,
+			Oleh: kontak(d.Pemutus, false), At: d.DiputuskanAt,
 		}
-		if d.Status == entities.DisiplinStatusTindakLanjut || d.Status == entities.DisiplinStatusSelesai {
-			r.TindakLanjut = &TindakLanjutResponse{
-				TanggalDiterimaPegawai: tgl(d.TanggalDiterimaPegawai), DicatatIDIS: d.DicatatIDIS,
-				IDISOleh: kontak(d.PencatatIDIS, false), IDISAt: d.IDISAt,
-				UpayaAdministratif: d.UpayaAdministratif, CatatanUpaya: d.CatatanUpaya, DitutupAt: d.DitutupAt,
-			}
+	}
+	if d.Status == entities.DisiplinStatusTindakLanjut || d.Status == entities.DisiplinStatusSelesai {
+		r.TindakLanjut = &TindakLanjutResponse{
+			TanggalDiterimaPegawai: tgl(d.TanggalDiterimaPegawai), DicatatIDIS: d.DicatatIDIS,
+			IDISOleh: kontak(d.PencatatIDIS, false), IDISAt: d.IDISAt,
+			UpayaAdministratif: d.UpayaAdministratif, CatatanUpaya: d.CatatanUpaya, DitutupAt: d.DitutupAt,
 		}
-		r.RiwayatHukuman = []RiwayatHukuman{}
-		for _, h := range riwayatHukuman {
-			r.RiwayatHukuman = append(r.RiwayatHukuman, RiwayatHukuman{
-				ID: h.ID.String(), Nomor: h.Nomor, Tingkat: h.Tingkat,
-				JenisLabel: KatalogHukuman[h.JenisHukuman].Label, TanggalKeputusan: tgl(h.TanggalKeputusan),
-			})
-		}
+	}
+	r.RiwayatHukuman = []RiwayatHukuman{}
+	for _, h := range riwayatHukuman {
+		r.RiwayatHukuman = append(r.RiwayatHukuman, RiwayatHukuman{
+			ID: h.ID.String(), Nomor: h.Nomor, Tingkat: h.Tingkat,
+			JenisLabel: KatalogHukuman[h.JenisHukuman].Label, TanggalKeputusan: tgl(h.TanggalKeputusan),
+		})
 	}
 
 	for _, h := range d.Riwayat {
-		item := RiwayatResponse{DariStatus: h.DariStatus, KeStatus: h.KeStatus, CreatedAt: h.CreatedAt}
-		if t.Internal || riwayatUntukSekolah[h.KeStatus] {
-			item.Catatan = h.Catatan
-		}
+		item := RiwayatResponse{DariStatus: h.DariStatus, KeStatus: h.KeStatus, Catatan: h.Catatan, CreatedAt: h.CreatedAt}
 		if h.Pengguna != nil {
 			item.OlehNama = h.Pengguna.Name
 		}

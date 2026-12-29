@@ -16,9 +16,14 @@ import (
 // statusTuntas: pengajuan yang tidak lagi menghalangi usulan baru.
 var statusTuntas = []string{entities.KPStatusSelesai, entities.KPStatusDitolakBKD, entities.KPStatusDibatalkan}
 
+const idPengaturan = 1
+
 type KenaikanPangkatRepository interface {
 	Create(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkat) error
 	Update(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkat) error
+	// Pengaturan mengembalikan gorm.ErrRecordNotFound bila belum pernah disimpan.
+	Pengaturan(ctx context.Context) (entities.KenaikanPangkatPengaturan, error)
+	SavePengaturan(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkatPengaturan) error
 	SaveBerkas(ctx context.Context, tx *gorm.DB, b *entities.KenaikanPangkatBerkas) error
 	AddRiwayat(ctx context.Context, tx *gorm.DB, r *entities.KenaikanPangkatRiwayat) error
 	// GetForUpdate mengunci baris kenaikan pangkat (SELECT ... FOR UPDATE) dalam scope actor.
@@ -64,6 +69,17 @@ func (r *kpRepository) Create(ctx context.Context, tx *gorm.DB, p *entities.Kena
 
 func (r *kpRepository) Update(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkat) error {
 	return r.tx(tx).WithContext(ctx).Omit(clause.Associations).Save(p).Error
+}
+
+func (r *kpRepository) Pengaturan(ctx context.Context) (entities.KenaikanPangkatPengaturan, error) {
+	var p entities.KenaikanPangkatPengaturan
+	err := r.db.WithContext(ctx).Take(&p, "id = ?", idPengaturan).Error
+	return p, err
+}
+
+func (r *kpRepository) SavePengaturan(ctx context.Context, tx *gorm.DB, p *entities.KenaikanPangkatPengaturan) error {
+	p.ID = idPengaturan
+	return r.tx(tx).WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(p).Error
 }
 
 func (r *kpRepository) SaveBerkas(ctx context.Context, tx *gorm.DB, b *entities.KenaikanPangkatBerkas) error {

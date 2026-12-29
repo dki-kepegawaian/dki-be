@@ -20,6 +20,37 @@ const (
 	SuratJenisPengantarPensiun         = "pengantar_pensiun"
 )
 
+// SuratJenis adalah jenis surat tambahan yang dibuat Sudin (mis. surat tugas), di samping
+// lima jenis bawaan yang templatnya ada di modules/surat/service.
+type SuratJenis struct {
+	Kode      string `gorm:"type:varchar(40);primaryKey" json:"kode"`
+	Label     string `gorm:"type:varchar(100);not null" json:"label"`
+	Deskripsi string `gorm:"type:varchar(300)" json:"deskripsi"`
+	Judul     string `gorm:"type:varchar(100);not null" json:"judul"`
+	Pembuka   string `gorm:"type:text;not null" json:"pembuka"`
+	Penutup   string `gorm:"type:text;not null" json:"penutup"`
+	// BanyakGuru: satu surat boleh memuat lebih dari satu pendidik.
+	BanyakGuru bool `gorm:"not null" json:"banyak_guru"`
+	Aktif      bool `gorm:"not null" json:"aktif"`
+
+	Timestamp
+}
+
+func (SuratJenis) TableName() string { return "surat_jenis" }
+
+// SuratPendidik adalah pendidik kedua dan seterusnya di satu surat; yang pertama ada di
+// Surat.PendidikID.
+type SuratPendidik struct {
+	SuratID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"surat_id"`
+	PendidikID uuid.UUID `gorm:"type:uuid;primaryKey;index" json:"pendidik_id"`
+	Urutan     int       `gorm:"not null" json:"urutan"`
+
+	Surat    *Surat    `gorm:"foreignKey:SuratID;constraint:OnDelete:CASCADE" json:"-"`
+	Pendidik *Pendidik `gorm:"foreignKey:PendidikID;constraint:OnDelete:RESTRICT" json:"pendidik,omitempty"`
+}
+
+func (SuratPendidik) TableName() string { return "surat_pendidik" }
+
 // Surat adalah surat yang dibuat staf Sudin dari Generator Surat (S1-S5).
 // Alur: draf -> menunggu_ttd (PDF dibuat) -> final (hasil pindai bertanda tangan diunggah).
 // Draf dan menunggu_ttd bisa dibatalkan.
@@ -48,12 +79,14 @@ type Surat struct {
 
 	AlasanBatal string `gorm:"type:text" json:"alasan_batal"`
 
-	Pendidik   *Pendidik      `gorm:"foreignKey:PendidikID;constraint:OnDelete:RESTRICT" json:"pendidik,omitempty"`
-	Sekolah    *Sekolah       `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"sekolah,omitempty"`
-	Pembuat    *User          `gorm:"foreignKey:DibuatOleh" json:"-"`
-	Dokumen    *Dokumen       `gorm:"foreignKey:DokumenID" json:"dokumen,omitempty"`
-	DokumenTTD *Dokumen       `gorm:"foreignKey:DokumenTTDID" json:"dokumen_ttd,omitempty"`
-	Riwayat    []SuratRiwayat `gorm:"foreignKey:SuratID" json:"riwayat,omitempty"`
+	Pendidik     *Pendidik       `gorm:"foreignKey:PendidikID;constraint:OnDelete:RESTRICT" json:"pendidik,omitempty"`
+	Sekolah      *Sekolah        `gorm:"foreignKey:SekolahID;constraint:OnDelete:RESTRICT" json:"sekolah,omitempty"`
+	JenisKhusus  *SuratJenis     `gorm:"foreignKey:Jenis;references:Kode;constraint:-" json:"-"`
+	PendidikLain []SuratPendidik `gorm:"foreignKey:SuratID" json:"pendidik_lain,omitempty"`
+	Pembuat      *User           `gorm:"foreignKey:DibuatOleh" json:"-"`
+	Dokumen      *Dokumen        `gorm:"foreignKey:DokumenID" json:"dokumen,omitempty"`
+	DokumenTTD   *Dokumen        `gorm:"foreignKey:DokumenTTDID" json:"dokumen_ttd,omitempty"`
+	Riwayat      []SuratRiwayat  `gorm:"foreignKey:SuratID" json:"riwayat,omitempty"`
 
 	Timestamp
 }

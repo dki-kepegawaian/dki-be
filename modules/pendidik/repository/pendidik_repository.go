@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/akses"
@@ -14,6 +15,7 @@ type Filter struct {
 	Search            string
 	SekolahID         string
 	StatusKepegawaian string
+	Kategori          string
 	Offset            int
 	Limit             int
 }
@@ -46,7 +48,10 @@ func (r *pendidikRepository) List(ctx context.Context, actor entities.User, f Fi
 		q = q.Where("pendidik.sekolah_id = ?", f.SekolahID)
 	}
 	if f.StatusKepegawaian != "" {
-		q = q.Where("pendidik.status_kepegawaian = ?", f.StatusKepegawaian)
+		q = q.Where("pendidik.status_kepegawaian IN ?", strings.Split(f.StatusKepegawaian, ","))
+	}
+	if f.Kategori != "" {
+		q = q.Where("pendidik.kategori = ?", f.Kategori)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

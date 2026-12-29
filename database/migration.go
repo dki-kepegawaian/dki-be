@@ -19,6 +19,7 @@ func Migrate(db *gorm.DB) error {
 		&entities.NomorUrut{},
 		&entities.Cuti{},
 		&entities.CutiRiwayat{},
+		&entities.DapodikLayanan{},
 		&entities.DapodikTiket{},
 		&entities.DapodikLampiran{},
 		&entities.DapodikRiwayat{},
@@ -35,6 +36,7 @@ func Migrate(db *gorm.DB) error {
 		&entities.Pensiun{},
 		&entities.PensiunBerkas{},
 		&entities.PensiunRiwayat{},
+		&entities.KenaikanPangkatPengaturan{},
 		&entities.KenaikanPangkat{},
 		&entities.KenaikanPangkatBerkas{},
 		&entities.KenaikanPangkatRiwayat{},
@@ -44,7 +46,9 @@ func Migrate(db *gorm.DB) error {
 		&entities.Arsip{},
 		&entities.ArsipVersi{},
 		&entities.ArsipLog{},
+		&entities.SuratJenis{},
 		&entities.Surat{},
+		&entities.SuratPendidik{},
 		&entities.SuratRiwayat{},
 	); err != nil {
 		return err

@@ -66,6 +66,7 @@ erDiagram
     pendidik {
         uuid id PK
         uuid sekolah_id FK
+        varchar kategori "pendidik, tendik, kepala_sekolah"
         varchar nama
         varchar nip UK "null untuk non-PNS"
         varchar nik
@@ -170,7 +171,7 @@ stateDiagram-v2
     diajukan --> perlu_perbaikan: Sudin periksa, berkas tidak lengkap/terbaca (C3)
     perlu_perbaikan --> diajukan: Operator unggah ulang berkas (C6)
     diajukan --> menunggu_surat_fisik: Sudin periksa, berkas OK (C3)
-    menunggu_surat_fisik --> diproses_sudin: Surat fisik + nota dinas diterima (C4)
+    menunggu_surat_fisik --> diproses_sudin: Surat fisik + nota dinas diterima (C4), cuti sakit tanpa nota dinas
     diproses_sudin --> disetujui: Catat keputusan (C5)
     diproses_sudin --> ditolak: Catat keputusan (C5)
     menunggu_surat_fisik --> perlu_perbaikan: Sudin kembalikan, nota dinas kurang
@@ -285,7 +286,7 @@ erDiagram
     sekolah ||--o{ kenaikan_pangkat : "sekolah_id (denormalisasi untuk scope)"
     pendidik ||--o{ kenaikan_pangkat : "maks. satu yang belum selesai; K5 memperbarui pangkat/golongan"
     users ||--o{ kenaikan_pangkat : "diajukan_oleh / diverifikasi_oleh / dikirim_oleh / selesai_oleh"
-    kenaikan_pangkat ||--|{ kenaikan_pangkat_berkas : "6 berkas"
+    kenaikan_pangkat ||--|{ kenaikan_pangkat_berkas : "menurut persyaratan"
     dokumen ||--o| kenaikan_pangkat_berkas : "dokumen_id (unik)"
     dokumen ||--o{ kenaikan_pangkat : "bukti_kirim_id (satu per sekolah per batch), sk_id"
     kenaikan_pangkat ||--|{ kenaikan_pangkat_riwayat : "riwayat status"
@@ -317,11 +318,20 @@ erDiagram
         uuid sk_id FK
         uuid selesai_oleh
         timestamptz selesai_at
+        jsonb persyaratan "salinan pengaturan saat diajukan; null = 6 berkas bawaan"
+        jsonb isian "kode -> nilai untuk persyaratan selain berkas"
+    }
+    kenaikan_pangkat_pengaturan {
+        int id PK "selalu 1"
+        int tahun_di_golongan "bawaan 4"
+        jsonb persyaratan "kode, label, tipe, wajib"
+        uuid diubah_oleh
+        timestamptz updated_at
     }
     kenaikan_pangkat_berkas {
         uuid id PK
         uuid kenaikan_pangkat_id FK
-        varchar jenis "kode dari 6 berkas K2"
+        varchar jenis "kode persyaratan bertipe berkas"
         uuid dokumen_id FK "unik"
         bool valid "null = belum dinilai"
         text catatan
@@ -341,7 +351,7 @@ erDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> diajukan: operator ajukan (6 berkas)
+    [*] --> diajukan: operator ajukan
     diajukan --> perlu_perbaikan: Sudin verifikasi, ada berkas tidak valid
     perlu_perbaikan --> diajukan: operator unggah ulang berkas yang ditolak
     diajukan --> terverifikasi: Sudin verifikasi, semua valid
@@ -443,9 +453,9 @@ erDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> registrasi : operator lapor (DS1)
+    [*] --> registrasi : staf lapor (DS1)
     registrasi --> perlu_kelengkapan : staf: perlu kelengkapan (DS2)
-    perlu_kelengkapan --> registrasi : operator lengkapi (DS3)
+    perlu_kelengkapan --> registrasi : staf lengkapi (DS3)
     registrasi --> tidak_dilanjutkan : staf: tidak layak (DS2)
     registrasi --> pemeriksaan : staf: layak (DS2)
     pemeriksaan --> pemeriksaan : staf simpan pemanggilan/BAP (DS4)
@@ -453,7 +463,7 @@ stateDiagram-v2
     menunggu_keputusan --> pemeriksaan : pimpinan kembalikan untuk telaah (DS6)
     menunggu_keputusan --> sanksi_ditetapkan : pimpinan setujui / ubah tingkat (DS6)
     sanksi_ditetapkan --> tindak_lanjut : staf catat keputusan final (DS7)
-    tindak_lanjut --> tindak_lanjut : staf tindak lanjut, operator laporan pelaksanaan (DS7, DS8)
+    tindak_lanjut --> tindak_lanjut : staf tindak lanjut dan laporan pelaksanaan (DS7, DS8)
     tindak_lanjut --> selesai : staf tutup kasus (DS7)
     selesai --> [*]
     tidak_dilanjutkan --> [*]
@@ -462,7 +472,7 @@ stateDiagram-v2
 Catatan desain:
 
 - Akses: semua query lewat `akses.Scope(actor, "disiplin.sekolah_id")`; di luar scope = 404. Penetapan keputusan (DS6) hanya `pimpinan` (route), staf dan admin mendapat 403.
-- Kerahasiaan: kolom bertanda "internal" dan berkas `internal=true` (BAP, tanggapan pegawai, bukti tambahan, bukti penyampaian) tidak dikirim ke `operator_sekolah`. Dokumen internal disimpan dengan `dokumen.sekolah_id = NULL` sehingga tidak bisa diunduh sekolah lewat `/api/dokumen/{id}`; semua berkas kasus diunduh lewat `/api/disiplin/{id}/dokumen/{dokumen_id}`.
+- Kerahasiaan: modul ini tertutup untuk `operator_sekolah` (403). Kolom PIN (`pin_*`) tidak dipakai lagi dan hanya disimpan untuk data lama. Dokumen kasus disimpan dengan `dokumen.sekolah_id = NULL` sehingga tidak bisa diunduh sekolah lewat `/api/dokumen/{id}`; semua berkas kasus diunduh lewat `/api/disiplin/{id}/dokumen/{dokumen_id}`.
 - Kolom tahap disimpan rata di satu tabel (tanpa tabel per tahap) karena tiap tahap hanya terjadi sekali per kasus; pengembalian oleh pimpinan menimpa rekomendasi lama, jejaknya tetap di `disiplin_riwayat`.
 
 ---
@@ -481,6 +491,9 @@ erDiagram
     dokumen |o--o| surat : "dokumen_id (PDF sistem)"
     dokumen |o--o| surat : "dokumen_ttd_id (hasil pindai)"
     surat ||--o{ surat_riwayat : mencatat
+    surat ||--o{ surat_pendidik : "surat untuk banyak guru"
+    pendidik ||--o{ surat_pendidik : untuk
+    surat_jenis |o--o{ surat : "jenis tambahan buatan Sudin"
     users ||--o{ surat_riwayat : oleh
 
     surat {
@@ -503,6 +516,21 @@ erDiagram
         text alasan_batal
         timestamptz created_at
         timestamptz updated_at
+    }
+    surat_pendidik {
+        uuid surat_id PK,FK
+        uuid pendidik_id PK,FK "pendidik kedua dan seterusnya"
+        int urutan
+    }
+    surat_jenis {
+        varchar kode PK
+        varchar label
+        varchar deskripsi
+        varchar judul
+        text pembuka
+        text penutup
+        bool banyak_guru
+        bool aktif
     }
     surat_riwayat {
         uuid id PK
@@ -531,7 +559,7 @@ stateDiagram-v2
 
 Catatan desain:
 
-- Template surat (judul, pembuka, penutup, awalan nama berkas) ada di `modules/surat/service/template.go`, satu entri per jenis. Isian `keterangan` dari form disisipkan apa adanya; data guru (nama, NIP, pangkat/golongan, jabatan, unit kerja) diambil dari master pendidik saat PDF dirender.
+- Template surat (judul, pembuka, penutup, awalan nama berkas) untuk lima jenis bawaan ada di `modules/surat/service/template.go`, jenis tambahan di tabel `surat_jenis`. Isian `keterangan` dari form disisipkan apa adanya; data guru (nama, NIP, pangkat/golongan, jabatan, unit kerja) diambil dari master pendidik saat PDF dirender.
 - Kop dan penanda tangan diturunkan dari Sudin sekolah pendidik, tidak disimpan di tabel.
 - Nomor surat urut per tahun tanggal surat lewat `nomor_urut` (prefix `SRT`), format `NNNN/PK.01.02/YYYY`. Nomor isian manual boleh, unik global.
 - PDF sistem dan hasil pindai disimpan di tabel `dokumen` dengan `sekolah_id` pendidik, jadi ikut aturan akses unduh dokumen yang sudah ada.
@@ -667,13 +695,22 @@ erDiagram
     dokumen ||--o{ dapodik_lampiran : "berkas"
     dapodik_tiket ||--o{ dapodik_riwayat : "jejak status"
     users ||--o{ dapodik_riwayat : "oleh"
+    dapodik_layanan ||--o{ dapodik_tiket : "jenis"
+
+    dapodik_layanan {
+        varchar kode PK
+        varchar label
+        varchar deskripsi
+        int urutan
+        bool aktif
+    }
 
     dapodik_tiket {
         uuid id PK
         varchar nomor UK "DPK-2026-0192"
         uuid sekolah_id FK
         uuid diajukan_oleh FK
-        varchar jenis "revisi_akun_operator, autentikasi_ptk, kode_referral_yayasan, perbaikan_data_ptk, lainnya"
+        varchar jenis "kode dapodik_layanan"
         uuid pendidik_id FK "nullable"
         jsonb isian "field formulir per jenis"
         text uraian

@@ -7,19 +7,19 @@ Migrasi `20261115030000_create_disiplin_tables` (tabel `disiplin`, `disiplin_ber
 
 | Metode | Path | Peran | Figma | Transisi |
 |---|---|---|---|---|
-| GET | `/api/disiplin` | semua (scope) | DS9, DS8, B1 | filter `status` (koma), `sekolah_id`, `tahun`, `search`, paginasi |
-| GET | `/api/disiplin/ringkasan` | semua (scope) | DS9, B2 | jumlah per status, perlu tindakan, menunggu keputusan, tenggat ≤ 5 hari kerja |
-| GET | `/api/disiplin/{id}` | semua (scope) | semua layar | isi disaring per peran |
-| GET | `/api/disiplin/{id}/dokumen/{dokumen_id}` | semua (scope) | "Lihat" | operator: hanya berkas non-internal |
-| POST | `/api/disiplin` | operator | DS1 | → `registrasi` |
+| GET | `/api/disiplin` | staf, pimpinan, admin (scope) | DS9, DS8, B1 | filter `status` (koma), `sekolah_id`, `tahun`, `search`, paginasi |
+| GET | `/api/disiplin/ringkasan` | staf, pimpinan, admin (scope) | DS9, B2 | jumlah per status, perlu tindakan, menunggu keputusan, tenggat ≤ 5 hari kerja |
+| GET | `/api/disiplin/{id}` | staf, pimpinan, admin (scope) | semua layar | detail kasus |
+| GET | `/api/disiplin/{id}/dokumen/{dokumen_id}` | staf, pimpinan, admin (scope) | "Lihat" | berkas kasus |
+| POST | `/api/disiplin` | staf | DS1 | → `registrasi` |
 | POST | `/api/disiplin/{id}/verifikasi` | staf | DS2 | `registrasi` → `pemeriksaan` / `perlu_kelengkapan` / `tidak_dilanjutkan` |
-| POST | `/api/disiplin/{id}/kelengkapan` | operator | DS3 | `perlu_kelengkapan` → `registrasi` |
+| POST | `/api/disiplin/{id}/kelengkapan` | staf | DS3 | `perlu_kelengkapan` → `registrasi` |
 | POST | `/api/disiplin/{id}/pemeriksaan` | staf | DS4 | tetap `pemeriksaan` (simpan berulang) |
 | POST | `/api/disiplin/{id}/rekomendasi` | staf | DS5 | `pemeriksaan` → `menunggu_keputusan` |
 | POST | `/api/disiplin/{id}/keputusan` | **pimpinan saja** | DS6 | `menunggu_keputusan` → `sanksi_ditetapkan` / `pemeriksaan` (kembalikan) |
 | POST | `/api/disiplin/{id}/catat-keputusan` | staf | DS7 | `sanksi_ditetapkan` → `tindak_lanjut` |
 | POST | `/api/disiplin/{id}/tindak-lanjut` | staf | DS7 | tetap `tindak_lanjut` |
-| POST | `/api/disiplin/{id}/laporan-pelaksanaan` | operator | DS8 | tetap `tindak_lanjut` |
+| POST | `/api/disiplin/{id}/laporan-pelaksanaan` | staf | DS8 | tetap `tindak_lanjut` |
 | POST | `/api/disiplin/{id}/tutup` | staf | DS7 | `tindak_lanjut` → `selesai` |
 
 Semua transisi: transaksi, `SELECT ... FOR UPDATE` dalam scope, cek status pendahulu persis (409), `disiplin_riwayat`,
@@ -29,19 +29,12 @@ pelaksanaan) tetap dikunci dan dicek statusnya, dicatat di `log_aktivitas` saja 
 
 ## Keputusan kerahasiaan (apa yang dilihat siapa)
 
-- **Operator sekolah** hanya kasus sekolahnya. Yang terlihat: laporan sendiri (uraian, kronologi, berkas yang diunggah
-  sekolah), hasil verifikasi (keputusan, daftar kekurangan/alasan tidak layak, batas kelengkapan, tanpa butir daftar periksa
-  internal), status, tahap, tenggat, hukuman yang ditetapkan (tingkat, jenis, nomor/tanggal/masa keputusan, salinan
-  keputusan), laporan pelaksanaannya, dan kontak petugas Sudin (nama + email, sesuai DS8).
-- **Tidak terlihat oleh operator** (DS8: "Rincian pemeriksaan dan BAP hanya untuk Sudin"): surat panggilan, waktu dan
-  ringkasan pemeriksaan, BAP, tanggapan tertulis pegawai, bukti tambahan, rekomendasi (fakta, dasar, usulan hukuman,
-  justifikasi), keputusan dan catatan pimpinan, bukti penyampaian, status I'DIS, upaya administratif, riwayat hukuman
-  pegawai, dan `catatan` riwayat status selain transisi yang memang ditujukan ke sekolah (perlu kelengkapan, tidak
-  dilanjutkan, kelengkapan). Alasannya: usulan hukuman yang belum/berbeda dengan keputusan, keterangan pegawai saat
-  pemeriksaan, dan riwayat hukuman adalah data pribadi pegawai yang tidak diperlukan sekolah untuk menjalankan tugasnya.
-- **Berkas internal** disimpan dengan `dokumen.sekolah_id = NULL` (menyimpang dari pola `Simpan(&sekolahID)` secara
+- **Operator sekolah** tidak punya akses sama sekali (Desember 2026: modul sepenuhnya dikerjakan Sudin). Semua endpoint
+  membalas 403, menu dan halamannya hilang, dan kasus tidak muncul di dasbor, riwayat guru, maupun ekspor milik sekolah.
+  Laporan, kelengkapan, dan laporan pelaksanaan diisi staf. PIN status kasus dihapus; kolomnya tetap ada untuk data lama.
+- **Berkas kasus** disimpan dengan `dokumen.sekolah_id = NULL` (menyimpang dari pola `Simpan(&sekolahID)` secara
   sengaja) supaya tidak bisa diunduh operator lewat `/api/dokumen/{id}` walau UUID-nya bocor. Semua berkas kasus diunduh
-  lewat `/api/disiplin/{id}/dokumen/{dokumen_id}` yang mengecek scope kasus, kepemilikan berkas, dan flag internal.
+  lewat `/api/disiplin/{id}/dokumen/{dokumen_id}` yang mengecek scope kasus dan kepemilikan berkas.
   Service modul membaca object storage langsung (`pkg/storage` disuntik dari `providers`).
 - **Pimpinan**: daftar kasus (`GET /api/disiplin`) dikirim tanpa `pendidik` mengikuti catatan B1 "Identitas guru hanya
   tampil di halaman kasus untuk pejabat berwenang"; detail kasus lengkap.
@@ -71,8 +64,7 @@ pelaksanaan) tetap dikunci dan dicek statusnya, dicatat di `log_aktivitas` saja 
    (DS4: "Wajib sebelum rekomendasi"). Berkas baru ditambahkan, tidak menggantikan yang lama.
 8. **Keputusan pimpinan (DS6)**: `setujui` memakai hukuman rekomendasi; `ubah` wajib tingkat + jenis + catatan;
    `kembalikan` wajib catatan dan status kembali ke `pemeriksaan` (rekomendasi lama ditimpa saat diajukan ulang).
-   Sekolah diberi tahu saat sanksi ditetapkan (konfirmasi DS6) dan melihat tingkat/jenis hukuman sejak itu.
-9. **Tutup kasus** mensyaratkan: bukti penyampaian, laporan pelaksanaan sekolah, upaya administratif diisi (bila `ada`,
+9. **Tutup kasus** mensyaratkan: bukti penyampaian, laporan pelaksanaan, upaya administratif diisi (bila `ada`,
    `catatan_upaya` wajib), I'DIS untuk PNS. Proses upaya administratif sendiri di luar sistem.
 10. **Berkas**: aturan unggah dari modul dokumen (PDF/JPG/PNG, maks 10 MB), bukan "PDF maks 2 MB" di Figma.
 11. **Waktu pemeriksaan** dikirim `YYYY-MM-DDTHH:MM` dan dibaca sebagai WIB.

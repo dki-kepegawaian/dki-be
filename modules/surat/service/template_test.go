@@ -67,3 +67,26 @@ func TestRenderWord(t *testing.T) {
 		}
 	}
 }
+
+func TestJenisKhususBanyakGuru(t *testing.T) {
+	nip := "198706142010012015"
+	s := entities.Surat{
+		Jenis: "surat_tugas", Nomor: "0002/PK.01.02/2026", Perihal: "Pelatihan",
+		Pendidik: &entities.Pendidik{Nama: "Siti", NIP: &nip}, Sekolah: &entities.Sekolah{Nama: "SDN A"},
+		JenisKhusus:  &entities.SuratJenis{Kode: "surat_tugas", Label: "Surat tugas", Judul: "Surat Tugas", Pembuka: "{penanda_tangan} menugaskan:", Penutup: "Untuk {perihal}."},
+		PendidikLain: []entities.SuratPendidik{{Pendidik: &entities.Pendidik{Nama: "Budi", Sekolah: &entities.Sekolah{Nama: "SDN B"}}}},
+	}
+	i := susunIsi(s)
+	if i.Judul != "SURAT TUGAS" || i.Penutup != "Untuk Pelatihan." || len(i.Pegawai) != 2 {
+		t.Fatalf("isi = %+v", i)
+	}
+	if i.Pegawai[0][0] != [2]string{"1. Nama", "Siti"} || i.Pegawai[1][0] != [2]string{"2. Nama", "Budi"} {
+		t.Errorf("nama = %v, %v", i.Pegawai[0][0], i.Pegawai[1][0])
+	}
+	if b := i.Pegawai[1]; b[len(b)-1][1] != "SDN B" {
+		t.Errorf("unit kerja guru kedua = %v", b[len(b)-1])
+	}
+	if _, err := renderPDF(s); err != nil {
+		t.Error(err)
+	}
+}

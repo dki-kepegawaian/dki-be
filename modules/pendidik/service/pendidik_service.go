@@ -84,6 +84,11 @@ func terapkan(p *entities.Pendidik, req dto.PendidikRequest) {
 	if req.NIP != nil && *req.NIP == "" {
 		req.NIP = nil
 	}
+	if req.Kategori != "" {
+		p.Kategori = req.Kategori
+	} else if p.Kategori == "" {
+		p.Kategori = entities.KategoriPendidik
+	}
 	p.Nama = req.Nama
 	p.NIP = req.NIP
 	p.NIK = entities.NIK(req.NIK)

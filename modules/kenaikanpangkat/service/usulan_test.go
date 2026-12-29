@@ -42,12 +42,23 @@ func TestUsulanSyaratEmpatTahun(t *testing.T) {
 		"kurang sehari ditolak":      {guru(&kurang), true},
 		"tanpa tmt_golongan ditolak": {guru(nil), true},
 	} {
-		_, gol, _, kendala := usulan(c.p, periode)
+		_, gol, _, kendala := usulan(c.p, periode, entities.KPTahunBawaan)
 		if (len(kendala) > 0) != c.kendala {
 			t.Errorf("%s: kendala = %v", nama, kendala)
 		}
 		if gol != "III/c" {
 			t.Errorf("%s: golongan baru = %q, mau III/c", nama, gol)
 		}
+	}
+}
+
+func TestUsulanMengikutiTahunPengaturan(t *testing.T) {
+	tmt := tgl(2025, 4, 1)
+	p := entities.Pendidik{StatusKepegawaian: entities.StatusKepegawaianPNS, Golongan: "III/b", TMTGolongan: &tmt}
+	if _, _, _, kendala := usulan(p, tgl(2027, 4, 1), 2); len(kendala) != 0 {
+		t.Errorf("2 tahun dengan minimal 2: kendala = %v", kendala)
+	}
+	if _, _, _, kendala := usulan(p, tgl(2027, 4, 1), 3); len(kendala) != 1 {
+		t.Errorf("2 tahun dengan minimal 3: kendala = %v", kendala)
 	}
 }

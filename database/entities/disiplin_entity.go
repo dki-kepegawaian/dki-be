@@ -16,14 +16,12 @@ const (
 	DisiplinStatusTindakLanjut      = "tindak_lanjut"
 	DisiplinStatusSelesai           = "selesai"
 	DisiplinStatusTidakDilanjutkan  = "tidak_dilanjutkan"
-	DisiplinStatusTerkunci          = "terkunci"
 
 	DisiplinTingkatRingan = "ringan"
 	DisiplinTingkatSedang = "sedang"
 	DisiplinTingkatBerat  = "berat"
 
-	// Jenis berkas pada kasus. Berkas internal (BAP, tanggapan pegawai, bukti tambahan,
-	// bukti penyampaian) hanya untuk Sudin dan pimpinan.
+	// Jenis berkas pada kasus.
 	DisiplinBerkasBuktiAwal          = "bukti_awal"
 	DisiplinBerkasBuktiPendukung     = "bukti_pendukung"
 	DisiplinBerkasKelengkapan        = "kelengkapan"
@@ -123,7 +121,7 @@ type Disiplin struct {
 	CatatanPelaksanaan string     `gorm:"type:text"`
 	PelaksanaanAt      *time.Time `gorm:"type:timestamp with time zone"`
 
-	// Akses PIN untuk operator sekolah (status & detail dimasking sampai PIN benar).
+	// Tidak dipakai lagi sejak modul ini tertutup untuk sekolah; kolomnya dipertahankan untuk data lama.
 	PinHash           string     `gorm:"type:varchar(255)"`
 	PinGagal          int        `gorm:"not null;default:0"`
 	PinTerkunciSampai *time.Time `gorm:"type:timestamp with time zone"`

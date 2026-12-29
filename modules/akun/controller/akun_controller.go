@@ -16,6 +16,7 @@ type AkunController interface {
 	Daftar(ctx *gin.Context)
 	Detail(ctx *gin.Context)
 	Tambah(ctx *gin.Context)
+	OperatorMassal(ctx *gin.Context)
 	Ubah(ctx *gin.Context)
 	ResetPassword(ctx *gin.Context)
 	Nonaktifkan(ctx *gin.Context)
@@ -72,6 +73,15 @@ func (c *akunController) Tambah(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("akun berhasil dibuat", res))
+}
+
+func (c *akunController) OperatorMassal(ctx *gin.Context) {
+	res, err := c.service.OperatorMassal(ctx.Request.Context(), middlewares.Actor(ctx))
+	if err != nil {
+		utils.RespondError(ctx, "gagal membuat akun operator", err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("akun operator dibuat", res))
 }
 
 func (c *akunController) Ubah(ctx *gin.Context) {

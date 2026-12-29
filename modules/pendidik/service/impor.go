@@ -11,27 +11,40 @@ import (
 	"github.com/google/uuid"
 )
 
-const lembarGuru = "Guru"
+const (
+	lembarGuru    = "Guru"
+	kolomKategori = "Kategori"
+)
 
 var (
 	kolomGuru = []string{
 		"NPSN", "Nama", "Status Kepegawaian", "NIP", "NIK", "NUPTK", "NRK", "NIKKI", "Tanggal Lahir",
 		"Golongan", "Pangkat", "TMT CPNS", "TMT Golongan", "Jabatan", "Jabatan Dapodik", "Program Studi",
-		"Sertifikasi", "Email", "Telepon", "Alamat Domisili", "Kota Domisili",
+		"Sertifikasi", "Email", "Telepon", "Alamat Domisili", "Kota Domisili", kolomKategori,
+	}
+	// Tulisan di sel dan kodenya; kosong berarti pendidik.
+	kategori = map[string]string{
+		"pendidik": entities.KategoriPendidik, "guru": entities.KategoriPendidik,
+		"tendik": entities.KategoriTendik, "tenaga kependidikan": entities.KategoriTendik,
+		"kepala sekolah": entities.KategoriKepalaSekolah,
 	}
 	kolomTanggal = map[string]string{"Tanggal Lahir": "tanggal_lahir", "TMT CPNS": "tmt_cpns", "TMT Golongan": "tmt_golongan"}
 )
 
 func (s *pendidikService) Templat() ([]byte, error) {
 	return impor.Templat(lembarGuru, kolomGuru,
-		map[string][]string{"Status Kepegawaian": {
-			entities.StatusKepegawaianPNS, entities.StatusKepegawaianPPPK, entities.StatusKepegawaianPPPKPW, entities.StatusKepegawaianKKI,
-		}},
+		map[string][]string{
+			"Status Kepegawaian": {
+				entities.StatusKepegawaianPNS, entities.StatusKepegawaianPPPK, entities.StatusKepegawaianPPPKPW, entities.StatusKepegawaianKKI,
+			},
+			kolomKategori: {"Pendidik", "Tendik", "Kepala Sekolah"},
+		},
 		[]string{
 			"Petunjuk impor data guru",
 			"Satu baris untuk satu guru. NPSN, Nama, dan Status Kepegawaian wajib diisi; kolom lain boleh menyusul.",
 			"NPSN: 8 digit, sekolahnya harus sudah terdaftar di Kelola sekolah.",
 			"Status Kepegawaian: PNS, PPPK, PPPK_PW (paruh waktu), atau KKI.",
+			"Kategori: Pendidik, Tendik, atau Kepala Sekolah. Kosong berarti Pendidik.",
 			"NIP 18 digit; NIK dan NUPTK 16 digit. Tanggal ditulis YYYY-MM-DD.",
 			"Pangkat, TMT CPNS, dan TMT Golongan hanya untuk PNS; NIKKI hanya untuk KKI. Kosongkan yang tidak berlaku.",
 			"Guru yang sudah terdaftar tidak ditimpa. Ubah datanya lewat halaman Data Pendidik.",
@@ -52,7 +65,7 @@ func (s *pendidikService) Impor(ctx context.Context, actor entities.User, req im
 		return res, err
 	}
 	defer f.Close()
-	l, err := impor.BacaLembar(f, lembarGuru, kolomGuru)
+	l, err := impor.BacaLembar(f, lembarGuru, kolomGuru, kolomKategori) // templat lama belum punya kolom Kategori
 	if err != nil {
 		return res, err
 	}
@@ -88,6 +101,11 @@ func (s *pendidikService) Impor(ctx context.Context, actor entities.User, req im
 		if v := isi["status_kepegawaian"]; v != "" {
 			if kode := impor.StatusKepegawaian(v); kode != "" {
 				isi["status_kepegawaian"] = kode
+			}
+		}
+		if v := isi["kategori"]; v != "" {
+			if kode := kategori[strings.ToLower(strings.Join(strings.Fields(v), " "))]; kode != "" {
+				isi["kategori"] = kode
 			}
 		}
 		for _, k := range []string{"nip", "nik", "nuptk"} {

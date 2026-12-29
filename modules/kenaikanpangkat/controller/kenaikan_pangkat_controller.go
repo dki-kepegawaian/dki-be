@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kenaikanpangkat/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/kenaikanpangkat/service"
@@ -16,7 +15,8 @@ import (
 )
 
 type KenaikanPangkatController interface {
-	Persyaratan(ctx *gin.Context)
+	Pengaturan(ctx *gin.Context)
+	UbahPengaturan(ctx *gin.Context)
 	Perkiraan(ctx *gin.Context)
 	MemenuhiSyarat(ctx *gin.Context)
 	UnggahBerkas(ctx *gin.Context)
@@ -40,8 +40,26 @@ func NewKenaikanPangkatController(s service.KenaikanPangkatService) KenaikanPang
 	return &kpController{service: s}
 }
 
-func (c *kpController) Persyaratan(ctx *gin.Context) {
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berkas persyaratan kenaikan pangkat", entities.KPBerkasWajib))
+func (c *kpController) Pengaturan(ctx *gin.Context) {
+	res, err := c.service.Pengaturan(ctx.Request.Context())
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengambil pengaturan kenaikan pangkat", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil pengaturan kenaikan pangkat", res))
+}
+
+func (c *kpController) UbahPengaturan(ctx *gin.Context) {
+	var req dto.PengaturanRequest
+	if !utils.Bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.UbahPengaturan(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal menyimpan pengaturan kenaikan pangkat", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("pengaturan kenaikan pangkat tersimpan", res))
 }
 
 func (c *kpController) Perkiraan(ctx *gin.Context) {

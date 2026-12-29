@@ -7,6 +7,8 @@ Paket `modules/surat`, route `/api/surat`, tabel `surat` + `surat_riwayat` (migr
 | Metode | Path | Peran | Layar |
 |---|---|---|---|
 | GET | `/api/surat/jenis` | staf_sudin, admin, pimpinan | S1 kartu jenis surat |
+| POST | `/api/surat/jenis` | staf_sudin, admin | tambah jenis surat |
+| PUT | `/api/surat/jenis/:kode` | staf_sudin, admin | ubah atau nonaktifkan jenis buatan Sudin |
 | GET | `/api/surat` | staf_sudin, admin, pimpinan | S1 surat terakhir, S4 antrean `status=menunggu_ttd` |
 | GET | `/api/surat/:id` | staf_sudin, admin, pimpinan | detail + riwayat |
 | GET | `/api/surat/:id/pratinjau` | staf_sudin, admin, pimpinan | S3 pratinjau (PDF langsung) |
@@ -27,6 +29,9 @@ PDF sistem dan hasil pindai diunduh lewat `/api/dokumen/:id` (URL ada di respons
 - Tidak ada nomor registrasi terpisah (mis. `TUN-2026-0071`); teks Figma yang tersedia tidak memuatnya, dan breadcrumb S4/S5 memakai nomor surat sebagai identitas.
 - **Kop dan penanda tangan** diturunkan dari nama Sudin sekolah pendidik ("Suku Dinas Pendidikan Kota Administrasi Jakarta Barat"). Data fondasi tidak punya nomor wilayah ("Wilayah I"), alamat, atau telepon kantor Sudin, jadi baris alamat kop di S3 tidak dicetak. Nama dan NIP pejabat tidak dicetak; ditulis tangan saat TTD basah, sesuai placeholder "(nama & NIP pejabat penanda tangan)".
 - **Template** per jenis hanya beda judul, kalimat pembuka, dan penutup. Isi pokok (mis. jam mengajar, rincian tunjangan, tanggal cuti) diketik staf di `keterangan`. Placeholder yang didukung: `{penanda_tangan}`, `{nama}`, `{unit_kerja}`, `{perihal}`.
+- **Jenis tambahan** (tabel `surat_jenis`) dibuat Sudin dari aplikasi; "Surat tugas" sudah disiapkan migrasi. Lima jenis bawaan tetap di kode dan tidak bisa diubah.
+- **Banyak guru**: jenis dengan `banyak_guru` menerima sampai 30 pendidik dalam satu surat. Guru pertama di `surat.pendidik_id`, sisanya di `surat_pendidik`. Saat final, tiap guru mendapat salinan berkasnya sendiri di arsip, supaya berkas ikut pindah bila gurunya pindah sekolah.
+- Surat dan arsip milik sekolah tetap memakai kop dan templat sekolah masing-masing; generator ini hanya untuk Sudin.
 - Surat izin cuti / pengantar KP / pengantar pensiun **tidak ditautkan** ke pengajuan cuti, KP, atau pensiun; isian bebas.
 - Data guru di PDF selalu dari master saat dirender. PDF yang sudah dibuat menjadi arsip tetap; pratinjau surat final bisa berbeda bila data master berubah.
 - **Hasil pindai** wajib PDF dan maksimal 5 MB (teks S4), lebih ketat dari batas umum dokumen 10 MB.

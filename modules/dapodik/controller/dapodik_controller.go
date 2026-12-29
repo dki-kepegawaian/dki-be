@@ -22,6 +22,9 @@ type DapodikController interface {
 	Lengkapi(ctx *gin.Context)
 	Batalkan(ctx *gin.Context)
 	Tinjau(ctx *gin.Context)
+	Layanan(ctx *gin.Context)
+	TambahLayanan(ctx *gin.Context)
+	UbahLayanan(ctx *gin.Context)
 }
 
 type dapodikController struct {
@@ -122,4 +125,39 @@ func (c *dapodikController) Tinjau(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("tinjauan tiket tersimpan", res))
+}
+
+func (c *dapodikController) Layanan(ctx *gin.Context) {
+	res, err := c.service.Layanan(ctx.Request.Context())
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengambil layanan Dapodik", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("berhasil mengambil layanan Dapodik", res))
+}
+
+func (c *dapodikController) TambahLayanan(ctx *gin.Context) {
+	var req dto.LayananRequest
+	if !utils.Bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.TambahLayanan(ctx.Request.Context(), middlewares.Actor(ctx), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal menambah layanan Dapodik", err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("layanan Dapodik ditambahkan", res))
+}
+
+func (c *dapodikController) UbahLayanan(ctx *gin.Context) {
+	var req dto.LayananRequest
+	if !utils.Bind(ctx, &req, binding.JSON) {
+		return
+	}
+	res, err := c.service.UbahLayanan(ctx.Request.Context(), middlewares.Actor(ctx), ctx.Param("kode"), req)
+	if err != nil {
+		utils.RespondError(ctx, "gagal mengubah layanan Dapodik", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("layanan Dapodik tersimpan", res))
 }

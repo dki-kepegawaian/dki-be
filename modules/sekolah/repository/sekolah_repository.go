@@ -30,7 +30,7 @@ type SekolahRepository interface {
 	GetByID(ctx context.Context, actor entities.User, id string) (entities.Sekolah, error)
 	// Profil: data sekolah, kontak Sudin, jumlah guru per status, operator, dan petugas Sudin (H5).
 	Profil(ctx context.Context, actor entities.User, id string) (Profil, error)
-	// Tambah: staf selalu di Sudin-nya sendiri; admin memilih Sudin.
+	// Tambah: staf selalu di Sudin-nya sendiri; admin boleh memilih Sudin.
 	Tambah(ctx context.Context, actor entities.User, d TambahData) (entities.Sekolah, error)
 	Ubah(ctx context.Context, actor entities.User, id string, d UbahData) (entities.Sekolah, error)
 	Templat(ctx context.Context, actor entities.User, sudinID string) ([]byte, error)
@@ -43,7 +43,9 @@ type SekolahRepository interface {
 
 type Profil struct {
 	entities.Sekolah
+	// JumlahGuru dan GuruPerStatus tidak menghitung tendik.
 	JumlahGuru    int64            `json:"jumlah_guru"`
+	JumlahTendik  int64            `json:"jumlah_tendik"`
 	GuruPerStatus map[string]int64 `json:"guru_per_status"`
 	Operator      []string         `json:"operator"`
 	PetugasSudin  []string         `json:"petugas_sudin"`
@@ -120,15 +122,29 @@ func (r *sekolahRepository) Profil(ctx context.Context, actor entities.User, id 
 	db := r.db.WithContext(ctx)
 	var rows []struct {
 		Status string
+		Tendik bool
 		Jumlah int64
 	}
-	if err := db.Model(&entities.Pendidik{}).Select("status_kepegawaian AS status, COUNT(*) AS jumlah").
-		Where("sekolah_id = ?", s.ID).Group("status_kepegawaian").Scan(&rows).Error; err != nil {
+	if err := db.Model(&entities.Pendidik{}).Select("status_kepegawaian AS status, kategori = ? AS tendik, COUNT(*) AS jumlah", entities.KategoriTendik).
+		Where("sekolah_id = ?", s.ID).Group("status, tendik").Scan(&rows).Error; err != nil {
 		return Profil{}, err
 	}
 	for _, x := range rows {
+		if x.Tendik {
+			p.JumlahTendik += x.Jumlah
+			continue
+		}
 		p.GuruPerStatus[x.Status] = x.Jumlah
 		p.JumlahGuru += x.Jumlah
+	}
+	// Data pendidik berkategori kepala sekolah lebih mutakhir daripada nama yang diketik di profil.
+	var kepsek []string
+	if err := db.Model(&entities.Pendidik{}).Where("sekolah_id = ? AND kategori = ?", s.ID, entities.KategoriKepalaSekolah).
+		Order("updated_at DESC, id").Limit(1).Pluck("nama", &kepsek).Error; err != nil {
+		return Profil{}, err
+	}
+	if len(kepsek) > 0 {
+		p.KepalaSekolah = kepsek[0]
 	}
 	akun := db.Model(&entities.User{}).Where("is_aktif = ?", true).Order("name ASC").Limit(20)
 	if err := akun.Session(&gorm.Session{}).Where("role = ? AND sekolah_id = ?", constants.ENUM_ROLE_OPERATOR_SEKOLAH, s.ID).
@@ -153,8 +169,8 @@ func galatSimpan(err error) error {
 	return err
 }
 
-// sudinTujuan: staf selalu Sudin-nya sendiri; admin wajib memilih.
-func sudinTujuan(actor entities.User, pilihan string) (uuid.UUID, error) {
+// sudinTujuan: staf selalu Sudin-nya sendiri; admin tanpa pilihan memakai Sudin bawaan.
+func sudinTujuan(db *gorm.DB, actor entities.User, pilihan string) (uuid.UUID, error) {
 	if actor.Role != constants.ENUM_ROLE_ADMIN {
 		if actor.SudinID == nil {
 			return uuid.Nil, utils.ErrForbidden("akun Anda belum terhubung ke Sudin")
@@ -162,7 +178,7 @@ func sudinTujuan(actor entities.User, pilihan string) (uuid.UUID, error) {
 		return *actor.SudinID, nil
 	}
 	if pilihan == "" {
-		return uuid.Nil, utils.ErrBadRequest("sudin id wajib diisi")
+		return akses.SudinBawaan(db)
 	}
 	id, err := uuid.Parse(pilihan)
 	if err != nil {
@@ -179,7 +195,7 @@ func (r *sekolahRepository) Tambah(ctx context.Context, actor entities.User, d T
 	if s.Nama == "" {
 		return s, utils.ErrBadRequest("nama wajib diisi")
 	}
-	sudinID, err := sudinTujuan(actor, d.SudinID)
+	sudinID, err := sudinTujuan(r.db.WithContext(ctx), actor, d.SudinID)
 	if err != nil {
 		return s, err
 	}

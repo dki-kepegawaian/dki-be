@@ -27,7 +27,7 @@ type ImporData struct {
 
 func (r *sekolahRepository) sudinImpor(ctx context.Context, actor entities.User, pilihan string) (entities.Sudin, error) {
 	var s entities.Sudin
-	id, err := sudinTujuan(actor, pilihan)
+	id, err := sudinTujuan(r.db.WithContext(ctx), actor, pilihan)
 	if err != nil {
 		return s, err
 	}

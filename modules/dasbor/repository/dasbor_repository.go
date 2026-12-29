@@ -28,7 +28,6 @@ type Saring struct {
 	StatusIn    []string // kosong = tanpa filter
 	StatusNotIn []string
 	Search      string
-	HanyaNomor  bool // Search hanya mencocokkan nomor (identitas pegawai disembunyikan)
 	Offset      int
 	Limit       int
 }
@@ -83,9 +82,7 @@ func (r *dasborRepository) dasar(ctx context.Context, actor entities.User, m spe
 	if len(s.StatusNotIn) > 0 {
 		q = q.Where(t+".status NOT IN ?", s.StatusNotIn)
 	}
-	if s.Search != "" && s.HanyaNomor {
-		q = q.Where(t+".nomor ILIKE ?", "%"+s.Search+"%")
-	} else if s.Search != "" {
+	if s.Search != "" {
 		q = q.Where("("+t+".nomor ILIKE ? OR pendidik.nama ILIKE ? OR pendidik.nip LIKE ?)", "%"+s.Search+"%", "%"+s.Search+"%", s.Search+"%")
 	}
 	return q

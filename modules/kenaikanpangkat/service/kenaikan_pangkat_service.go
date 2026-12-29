@@ -26,14 +26,15 @@ import (
 
 const tglFormat = "2006-01-02"
 
-var daftarBerkas = entities.KPBerkasWajib
-
 var errAdminSK = utils.ErrForbidden("peran Anda tidak diizinkan untuk aksi ini")
 
 type KenaikanPangkatService interface {
 	UnggahBerkas(ctx context.Context, actor entities.User, req dto.UnggahBerkasRequest) (*persyaratan.DokumenRingkas, error)
 	Perkiraan(ctx context.Context, actor entities.User, pendidikID string) (dto.PerkiraanResponse, error)
-	// MemenuhiSyarat: guru PNS dalam scope yang sudah 4 tahun di golongannya pada periode berikut (K1).
+	// Pengaturan: masa kerja minimal dan isian formulir; bawaan bila belum pernah diubah.
+	Pengaturan(ctx context.Context) (entities.KenaikanPangkatPengaturan, error)
+	UbahPengaturan(ctx context.Context, actor entities.User, req dto.PengaturanRequest) (entities.KenaikanPangkatPengaturan, error)
+	// MemenuhiSyarat: guru PNS dalam scope yang masa kerja di golongannya sudah cukup pada periode berikut (K1).
 	MemenuhiSyarat(ctx context.Context, actor entities.User) ([]dto.MemenuhiSyaratResponse, error)
 	Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.KenaikanPangkatResponse, error)
 	Perbaiki(ctx context.Context, actor entities.User, id string, req dto.PerbaikiRequest) (dto.KenaikanPangkatResponse, error)
@@ -91,9 +92,6 @@ func periodeBerikut(now time.Time) time.Time {
 	}
 }
 
-// tahunDiGolongan adalah masa kerja minimal di golongan sekarang untuk KP reguler (K1).
-const tahunDiGolongan = 4
-
 // masaKerja menghitung selisih tahun dan bulan penuh dari tmt sampai batas.
 func masaKerja(tmt, sampai time.Time) dto.MasaKerja {
 	bulan := (sampai.Year()-tmt.Year())*12 + int(sampai.Month()) - int(tmt.Month())
@@ -107,8 +105,8 @@ func masaKerja(tmt, sampai time.Time) dto.MasaKerja {
 }
 
 // usulan mengembalikan pangkat lama dan golongan/pangkat berikutnya, atau kendala.
-// tmt_golongan wajib terisi di data induk karena menentukan syarat 4 tahun di golongan.
-func usulan(p entities.Pendidik, periode time.Time) (pangkatLama, golBaru, pangkatBaru string, kendala []string) {
+// tmt_golongan wajib terisi di data induk karena menentukan syarat masa kerja (minTahun) di golongan.
+func usulan(p entities.Pendidik, periode time.Time, minTahun int) (pangkatLama, golBaru, pangkatBaru string, kendala []string) {
 	if p.StatusKepegawaian != entities.StatusKepegawaianPNS {
 		return "", "", "", []string{"kenaikan pangkat lewat BKD hanya untuk PNS"}
 	}
@@ -126,10 +124,10 @@ func usulan(p entities.Pendidik, periode time.Time) (pangkatLama, golBaru, pangk
 		next := entities.PangkatPNS[i+1]
 		if p.TMTGolongan == nil {
 			kendala = []string{"TMT golongan belum diisi; minta Sudin melengkapinya di Data Pendidik"}
-		} else if p.TMTGolongan.AddDate(tahunDiGolongan, 0, 0).After(periode) {
+		} else if p.TMTGolongan.AddDate(minTahun, 0, 0).After(periode) {
 			m := masaKerja(*p.TMTGolongan, periode)
 			kendala = []string{fmt.Sprintf("masa kerja di golongan %s baru %d tahun %d bulan pada periode %s; minimal %d tahun",
-				p.Golongan, m.Tahun, m.Bulan, periode.Format("2006-01"), tahunDiGolongan)}
+				p.Golongan, m.Tahun, m.Bulan, periode.Format("2006-01"), minTahun)}
 		}
 		return lama, next.Golongan, next.Pangkat, kendala
 	}
@@ -170,8 +168,12 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 	if err != nil {
 		return dto.PerkiraanResponse{}, err
 	}
+	atur, err := s.Pengaturan(ctx)
+	if err != nil {
+		return dto.PerkiraanResponse{}, err
+	}
 	periode := periodeBerikut(helpers.HariIni())
-	lama, golBaru, pangkatBaru, kendala := usulan(p, periode)
+	lama, golBaru, pangkatBaru, kendala := usulan(p, periode, atur.TahunDiGolongan)
 	if kendala == nil {
 		kendala = []string{}
 	}
@@ -179,7 +181,7 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 		Pendidik: *dto.Pendidik(&p), Sekolah: dto.Sekolah(p.Sekolah),
 		Periode:     periode.Format("2006-01"),
 		PangkatLama: lama, GolonganLama: p.Golongan, PangkatBaru: pangkatBaru, GolonganBaru: golBaru,
-		JumlahBerkasWajib: len(daftarBerkas), Kendala: kendala,
+		JumlahBerkasWajib: len(entities.KPDaftarBerkas(atur.Persyaratan, true)), TahunDiGolongan: atur.TahunDiGolongan, Kendala: kendala,
 		TMTGolongan: dto.Tgl(p.TMTGolongan),
 	}
 	if p.TMTGolongan != nil {
@@ -194,14 +196,18 @@ func (s *kpService) Perkiraan(ctx context.Context, actor entities.User, pendidik
 }
 
 func (s *kpService) MemenuhiSyarat(ctx context.Context, actor entities.User) ([]dto.MemenuhiSyaratResponse, error) {
+	atur, err := s.Pengaturan(ctx)
+	if err != nil {
+		return nil, err
+	}
 	periode := periodeBerikut(helpers.HariIni())
-	rows, err := s.repo.CalonKP(ctx, actor, periode.AddDate(-tahunDiGolongan, 0, 0))
+	rows, err := s.repo.CalonKP(ctx, actor, periode.AddDate(-atur.TahunDiGolongan, 0, 0))
 	if err != nil {
 		return nil, err
 	}
 	out := []dto.MemenuhiSyaratResponse{}
 	for _, p := range rows {
-		_, golBaru, pangkatBaru, kendala := usulan(p, periode)
+		_, golBaru, pangkatBaru, kendala := usulan(p, periode, atur.TahunDiGolongan)
 		if len(kendala) > 0 {
 			continue // golongan tertinggi atau tidak dikenal
 		}
@@ -215,12 +221,21 @@ func (s *kpService) MemenuhiSyarat(ctx context.Context, actor entities.User) ([]
 }
 
 func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.AjukanRequest) (dto.KenaikanPangkatResponse, error) {
-	if err := persyaratan.Lengkap(req.Berkas, daftarBerkas); err != nil {
+	atur, err := s.Pengaturan(ctx)
+	if err != nil {
 		return dto.KenaikanPangkatResponse{}, err
 	}
+	if err := persyaratan.Lengkap(req.Berkas, entities.KPDaftarBerkas(atur.Persyaratan, true)); err != nil {
+		return dto.KenaikanPangkatResponse{}, err
+	}
+	isian, err := cekIsian(req.Isian, atur.Persyaratan)
+	if err != nil {
+		return dto.KenaikanPangkatResponse{}, err
+	}
+	daftarBerkas := entities.KPDaftarBerkas(atur.Persyaratan, false)
 
 	var id uuid.UUID
-	err := s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
+	err = s.dokumen.Transaksi(ctx, func(tx *gorm.DB, _ func(*entities.Dokumen)) error {
 		p, err := s.repo.GetPendidik(ctx, tx, actor, req.PendidikID, true)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -235,7 +250,7 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 		if nomorLama != "" {
 			return utils.ErrConflict("pendidik masih punya pengajuan kenaikan pangkat " + nomorLama)
 		}
-		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(helpers.HariIni()))
+		lama, golBaru, pangkatBaru, kendala := usulan(p, periodeBerikut(helpers.HariIni()), atur.TahunDiGolongan)
 		if len(kendala) > 0 {
 			return utils.ErrBadRequest(kendala[0])
 		}
@@ -253,13 +268,18 @@ func (s *kpService) Ajukan(ctx context.Context, actor entities.User, req dto.Aju
 			Nomor: nomor, PendidikID: p.ID, SekolahID: p.SekolahID, DiajukanOleh: actor.ID,
 			Periode:     periodeBerikut(helpers.HariIni()),
 			PangkatLama: lama, GolonganLama: p.Golongan, PangkatBaru: pangkatBaru, GolonganBaru: golBaru,
-			Status: entities.KPStatusDiajukan,
+			Status:      entities.KPStatusDiajukan,
+			Persyaratan: atur.Persyaratan, Isian: isian,
 		}
 		if err := s.repo.Create(ctx, tx, &k); err != nil {
 			return err
 		}
 		for _, j := range daftarBerkas {
-			b := entities.KenaikanPangkatBerkas{KenaikanPangkatID: k.ID, BerkasPersyaratan: entities.BerkasPersyaratan{Jenis: j.Kode, DokumenID: dok[j.Kode].ID}}
+			d, ada := dok[j.Kode]
+			if !ada {
+				continue // berkas opsional yang tidak dilampirkan
+			}
+			b := entities.KenaikanPangkatBerkas{KenaikanPangkatID: k.ID, BerkasPersyaratan: entities.BerkasPersyaratan{Jenis: j.Kode, DokumenID: d.ID}}
 			if err := s.repo.SaveBerkas(ctx, tx, &b); err != nil {
 				return err
 			}
@@ -292,6 +312,12 @@ func (s *kpService) Perbaiki(ctx context.Context, actor entities.User, id string
 		}
 		if k.Status != entities.KPStatusPerluPerbaikan {
 			return utils.ErrConflict("hanya pengajuan berstatus perlu perbaikan yang bisa diperbaiki")
+		}
+		daftarBerkas := entities.KPDaftarBerkas(k.Syarat(), false)
+		if req.Isian != nil {
+			if k.Isian, err = cekIsian(req.Isian, k.Syarat()); err != nil {
+				return err
+			}
 		}
 		dok, err := persyaratan.Ambil(ctx, tx, actor, k.SekolahID, req.Berkas, daftarBerkas, entities.KenaikanPangkatBerkas{}.TableName())
 		if err != nil {
@@ -359,6 +385,7 @@ func (s *kpService) Verifikasi(ctx context.Context, actor entities.User, id stri
 		if k.Status != entities.KPStatusDiajukan {
 			return utils.ErrConflict("hanya pengajuan berstatus diajukan yang bisa diverifikasi")
 		}
+		daftarBerkas := entities.KPDaftarBerkas(k.Syarat(), false)
 		tidakValid, err := persyaratan.Nilai(berkasPtr(&k), req.Penilaian, actor.ID, daftarBerkas)
 		if err != nil {
 			return err

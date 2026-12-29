@@ -22,14 +22,6 @@ import (
 	"gorm.io/gorm"
 )
 
-var labelJenis = map[string]string{
-	entities.DapodikJenisRevisiAkunOperator: "Pergantian/revisi akun operator",
-	entities.DapodikJenisAutentikasiPTK:     "Autentikasi PTK/Admin Dapodik",
-	entities.DapodikJenisKodeReferral:       "Kode referral operator yayasan",
-	entities.DapodikJenisPerbaikanDataPTK:   "Perbaikan data PTK",
-	entities.DapodikJenisLainnya:            "Lainnya",
-}
-
 // isianWajib: field formulir yang wajib per jenis (DP2 untuk revisi akun, DP5 untuk perbaikan PTK).
 var isianWajib = map[string][]string{
 	entities.DapodikJenisRevisiAkunOperator: {"nama_operator_lama", "nama_operator_baru", "nik_operator_baru", "email_operator_baru"},
@@ -54,6 +46,9 @@ type DapodikService interface {
 	Detail(ctx context.Context, actor entities.User, id string) (dto.TiketResponse, error)
 	Daftar(ctx context.Context, actor entities.User, f dto.Filter) ([]dto.TiketResponse, int64, error)
 	Ringkasan(ctx context.Context, actor entities.User) (map[string]int64, error)
+	Layanan(ctx context.Context) ([]entities.DapodikLayanan, error)
+	TambahLayanan(ctx context.Context, actor entities.User, req dto.LayananRequest) (entities.DapodikLayanan, error)
+	UbahLayanan(ctx context.Context, actor entities.User, kode string, req dto.LayananRequest) (entities.DapodikLayanan, error)
 }
 
 type dapodikService struct {
@@ -134,6 +129,13 @@ func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dt
 	if actor.SekolahID == nil {
 		return dto.TiketResponse{}, utils.ErrBadRequest("akun operator belum ditempatkan di sekolah")
 	}
+	layanan, err := s.repo.GetLayanan(ctx, nil, req.Jenis)
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !layanan.Aktif) {
+		return dto.TiketResponse{}, utils.ErrBadRequest("layanan ini tidak tersedia, pilih layanan lain")
+	}
+	if err != nil {
+		return dto.TiketResponse{}, err
+	}
 	isian, err := bersihkanIsian(req.Jenis, req.Isian)
 	if err != nil {
 		return dto.TiketResponse{}, err
@@ -189,7 +191,7 @@ func (s *dapodikService) Ajukan(ctx context.Context, actor entities.User, req dt
 		}
 		id = t.ID
 		return s.notifikasi.Kirim(ctx, tx, staf, "Tiket Dapodik baru",
-			fmt.Sprintf("%s · %s", nomor, labelJenis[req.Jenis]), tautan(t.ID))
+			fmt.Sprintf("%s · %s", nomor, layanan.Label), tautan(t.ID))
 	})
 	if err != nil {
 		return dto.TiketResponse{}, err
